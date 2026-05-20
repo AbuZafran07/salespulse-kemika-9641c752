@@ -9,8 +9,10 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Pencil, Trash2, GripVertical, Search, Filter, X, Copy } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
+import { Pencil, Trash2, GripVertical, Search, Filter, X, Copy, ChevronDown, Users } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -82,23 +84,12 @@ interface KanbanBoardProps {
 }
 
 const segmentOptions: { value: string; label: string }[] = [
-  { value: 'all', label: 'All Segments' },
   { value: 'B2G', label: 'B2G' },
   { value: 'B2B', label: 'B2B' },
   { value: 'B2C', label: 'B2C/e-Commerce' },
 ];
 
-const valueRanges = [
-  { value: 'all', label: 'All Values' },
-  { value: 'under50', label: '< Rp 50 Jt' },
-  { value: '50to200', label: 'Rp 50–200 Jt' },
-  { value: 'above200', label: '> Rp 200 Jt' },
-];
-
-const stageFilterOptions = [
-  { value: 'all', label: 'All Stages' },
-  ...stageOrder.map(s => ({ value: s, label: stageLabels[s] })),
-];
+const stageFilterOptions = stageOrder.map(s => ({ value: s, label: stageLabels[s] }));
 
 function getMonthOptions(): { value: string; label: string }[] {
   const months = [];
@@ -110,6 +101,68 @@ function getMonthOptions(): { value: string; label: string }[] {
     months.push({ value: val, label });
   }
   return months;
+}
+
+interface MultiSelectCheckboxProps {
+  icon?: React.ReactNode;
+  placeholder: string;
+  widthClass?: string;
+  options: { value: string; label: string }[];
+  selected: string[];
+  onToggle: (v: string) => void;
+  onClear: () => void;
+}
+
+function MultiSelectCheckbox({ icon, placeholder, widthClass = 'w-[150px]', options, selected, onToggle, onClear }: MultiSelectCheckboxProps) {
+  const label = selected.length === 0
+    ? placeholder
+    : selected.length === 1
+      ? (options.find(o => o.value === selected[0])?.label ?? placeholder)
+      : `${selected.length} selected`;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" className={cn('h-8 text-xs justify-between font-normal', widthClass)}>
+          <span className="inline-flex items-center truncate gap-1">
+            {icon}
+            <span className="truncate">{label}</span>
+          </span>
+          <ChevronDown className="h-3 w-3 opacity-60 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-1" align="start">
+        <div className="max-h-64 overflow-y-auto">
+          {options.length === 0 ? (
+            <div className="px-2 py-3 text-xs text-muted-foreground text-center">No options</div>
+          ) : options.map(o => {
+            const checked = selected.includes(o.value);
+            return (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => onToggle(o.value)}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent text-left"
+              >
+                <Checkbox checked={checked} className="pointer-events-none" />
+                <span className="truncate">{o.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {selected.length > 0 && (
+          <div className="border-t mt-1 pt-1">
+            <button
+              type="button"
+              onClick={onClear}
+              className="w-full text-left px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent rounded inline-flex items-center"
+            >
+              <X className="h-3 w-3 mr-1" /> Clear selection
+            </button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName, onEdit, onDelete, onDuplicate, onStageChange, readOnly }: KanbanBoardProps) {
@@ -137,14 +190,24 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
   const [deleteTarget, setDeleteTarget] = useState<Deal | null>(null);
   const [detailDeal, setDetailDeal] = useState<Deal | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [segmentFilter, setSegmentFilter] = useState('all');
-  const [valueFilter, setValueFilter] = useState('all');
-  const [stageFilter, setStageFilter] = useState('all');
-  const [monthFilter, setMonthFilter] = useState('all');
+  const [segmentFilter, setSegmentFilter] = useState<string[]>([]);
+  const [salesFilter, setSalesFilter] = useState<string[]>([]);
+  const [stageFilter, setStageFilter] = useState<string[]>([]);
+  const [monthFilter, setMonthFilter] = useState<string[]>([]);
   const [stageConfirm, setStageConfirm] = useState<{ deal: Deal; targetStage: DealStage } | null>(null);
   const dragDealId = useRef<string | null>(null);
 
   const monthOptions = useMemo(() => getMonthOptions(), []);
+
+  const salesOptions = useMemo(() => {
+    const ids = [...new Set(deals.map(d => d.salesId))];
+    return ids
+      .map(id => ({ value: id, label: getSalesName ? getSalesName(id) : id }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [deals, getSalesName]);
+
+  const toggle = (setter: React.Dispatch<React.SetStateAction<string[]>>) => (v: string) =>
+    setter(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v]);
 
   const filteredDeals = useMemo(() => {
     return deals.filter(d => {
@@ -154,24 +217,21 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
         const matchAccount = getAccountName(d.accountId).toLowerCase().includes(q);
         if (!matchName && !matchAccount) return false;
       }
-      if (segmentFilter !== 'all' && d.segment !== segmentFilter) return false;
-      if (valueFilter === 'under50' && d.value >= 50_000_000) return false;
-      if (valueFilter === '50to200' && (d.value < 50_000_000 || d.value > 200_000_000)) return false;
-      if (valueFilter === 'above200' && d.value <= 200_000_000) return false;
-      if (stageFilter !== 'all' && d.stage !== stageFilter) return false;
-      if (monthFilter !== 'all') {
+      if (segmentFilter.length > 0 && !segmentFilter.includes(d.segment)) return false;
+      if (salesFilter.length > 0 && !salesFilter.includes(d.salesId)) return false;
+      if (stageFilter.length > 0 && !stageFilter.includes(d.stage)) return false;
+      if (monthFilter.length > 0) {
         const dealDate = d.expectedCloseDate || d.createdAt;
-        if (dealDate) {
-          const dt = new Date(dealDate);
-          const dealMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-          if (dealMonth !== monthFilter) return false;
-        }
+        if (!dealDate) return false;
+        const dt = new Date(dealDate);
+        const dealMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        if (!monthFilter.includes(dealMonth)) return false;
       }
       return true;
     });
-  }, [deals, searchQuery, segmentFilter, valueFilter, stageFilter, monthFilter, getAccountName]);
+  }, [deals, searchQuery, segmentFilter, salesFilter, stageFilter, monthFilter, getAccountName]);
 
-  const hasActiveFilters = searchQuery || segmentFilter !== 'all' || valueFilter !== 'all' || stageFilter !== 'all' || monthFilter !== 'all';
+  const hasActiveFilters = !!searchQuery || segmentFilter.length > 0 || salesFilter.length > 0 || stageFilter.length > 0 || monthFilter.length > 0;
 
   const kanbanData = stageOrder.map(stage => {
     const stageDeals = filteredDeals.filter(d => d.stage === stage);
@@ -240,50 +300,42 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
                   className="h-8 pl-8 text-xs"
                 />
               </div>
-              <Select value={segmentFilter} onValueChange={setSegmentFilter}>
-                <SelectTrigger className="h-8 w-[140px] text-xs">
-                  <Filter className="h-3 w-3 mr-1 text-muted-foreground" />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {segmentOptions.map(o => (
-                    <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={valueFilter} onValueChange={setValueFilter}>
-                <SelectTrigger className="h-8 w-[150px] text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {valueRanges.map(o => (
-                    <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={stageFilter} onValueChange={setStageFilter}>
-                <SelectTrigger className="h-8 w-[150px] text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {stageFilterOptions.map(o => (
-                    <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={monthFilter} onValueChange={setMonthFilter}>
-                <SelectTrigger className="h-8 w-[140px] text-xs">
-                  <SelectValue placeholder="All Months" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all" className="text-xs">All Months</SelectItem>
-                  {monthOptions.map(o => (
-                    <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <MultiSelectCheckbox
+                icon={<Filter className="h-3 w-3 mr-1 text-muted-foreground" />}
+                placeholder="All Segments"
+                widthClass="w-[150px]"
+                options={segmentOptions}
+                selected={segmentFilter}
+                onToggle={toggle(setSegmentFilter)}
+                onClear={() => setSegmentFilter([])}
+              />
+              <MultiSelectCheckbox
+                icon={<Users className="h-3 w-3 mr-1 text-muted-foreground" />}
+                placeholder="All Sales Person"
+                widthClass="w-[170px]"
+                options={salesOptions}
+                selected={salesFilter}
+                onToggle={toggle(setSalesFilter)}
+                onClear={() => setSalesFilter([])}
+              />
+              <MultiSelectCheckbox
+                placeholder="All Stages"
+                widthClass="w-[150px]"
+                options={stageFilterOptions}
+                selected={stageFilter}
+                onToggle={toggle(setStageFilter)}
+                onClear={() => setStageFilter([])}
+              />
+              <MultiSelectCheckbox
+                placeholder="All Months"
+                widthClass="w-[150px]"
+                options={monthOptions}
+                selected={monthFilter}
+                onToggle={toggle(setMonthFilter)}
+                onClear={() => setMonthFilter([])}
+              />
               {hasActiveFilters && (
-                <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => { setSearchQuery(''); setSegmentFilter('all'); setValueFilter('all'); setStageFilter('all'); setMonthFilter('all'); }}>
+                <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => { setSearchQuery(''); setSegmentFilter([]); setSalesFilter([]); setStageFilter([]); setMonthFilter([]); }}>
                   <X className="h-3 w-3 mr-1" /> Clear
                 </Button>
               )}
