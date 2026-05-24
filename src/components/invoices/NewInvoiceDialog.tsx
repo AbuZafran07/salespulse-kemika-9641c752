@@ -33,6 +33,8 @@ const NewInvoiceDialog = ({ onCreated }: NewInvoiceDialogProps) => {
   const [segment, setSegment] = useState('B2B');
   const [netSales, setNetSales] = useState('');
   const [grossProfit, setGrossProfit] = useState('');
+  const [grossProfitTouched, setGrossProfitTouched] = useState(false);
+  const [suggestedMargin, setSuggestedMargin] = useState<number | null>(null);
   const [issueDate, setIssueDate] = useState<Date | undefined>(new Date());
   const [dueDate, setDueDate] = useState<Date | undefined>();
   const [paidDate, setPaidDate] = useState<Date | undefined>();
@@ -54,15 +56,48 @@ const NewInvoiceDialog = ({ onCreated }: NewInvoiceDialogProps) => {
     setSegment('B2B');
     setNetSales('');
     setGrossProfit('');
+    setGrossProfitTouched(false);
+    setSuggestedMargin(null);
     setIssueDate(new Date());
     setDueDate(undefined);
     setPaidDate(undefined);
   };
 
+  // Lookup latest expected_margin from deals matching account+segment to suggest GP
+  useEffect(() => {
+    if (!accountId) { setSuggestedMargin(null); return; }
+    (async () => {
+      const { data } = await supabase
+        .from('deals')
+        .select('expected_margin')
+        .eq('account_id', accountId)
+        .eq('segment', segment)
+        .gt('expected_margin', 0)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const m = data?.expected_margin ? Number(data.expected_margin) : null;
+      setSuggestedMargin(m);
+    })();
+  }, [accountId, segment]);
+
+  // Auto-prefill GP when net sales / margin known and user hasn't manually typed
+  useEffect(() => {
+    if (grossProfitTouched) return;
+    const n = Number(netSales);
+    if (n > 0 && suggestedMargin && suggestedMargin > 0) {
+      setGrossProfit(String(Math.round(n * suggestedMargin / 100)));
+    }
+  }, [netSales, suggestedMargin, grossProfitTouched]);
+
   const handleSubmit = async () => {
     if (!invoiceNumber.trim()) { toast.error('Nomor invoice wajib diisi'); return; }
     if (!accountId) { toast.error('Akun wajib dipilih'); return; }
     if (!netSales || Number(netSales) <= 0) { toast.error('Net Sales harus lebih dari 0'); return; }
+    if (!grossProfit || Number(grossProfit) <= 0) {
+      toast.error('Gross Profit wajib diisi (>0). Isi manual atau cek Expected Margin pada deal terkait.');
+      return;
+    }
     if (!issueDate) { toast.error('Tanggal terbit wajib diisi'); return; }
     if (!dueDate) { toast.error('Tanggal jatuh tempo wajib diisi'); return; }
 
@@ -189,8 +224,16 @@ const NewInvoiceDialog = ({ onCreated }: NewInvoiceDialogProps) => {
               <Input type="number" placeholder="0" value={netSales} onChange={e => setNetSales(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Gross Profit (Rp)</Label>
-              <Input type="number" placeholder="0" value={grossProfit} onChange={e => setGrossProfit(e.target.value)} />
+              <Label>Gross Profit (Rp) *</Label>
+              <Input
+                type="number"
+                placeholder="0"
+                value={grossProfit}
+                onChange={e => { setGrossProfit(e.target.value); setGrossProfitTouched(true); }}
+              />
+              {suggestedMargin && !grossProfitTouched && (
+                <p className="text-[10px] text-muted-foreground">Auto-prefill dari margin deal ({suggestedMargin}%)</p>
+              )}
             </div>
           </div>
 
