@@ -1,0 +1,3 @@
+UPDATE public.accounts SET name='Dinas Kesehatan Kabupaten Kulon Progo', updated_at=now() WHERE id='28e8b6de-4571-451c-b500-7f49d57023bf';
+UPDATE public.accounts SET name='PT Global Medika Pestindo', updated_at=now() WHERE id='c0d7c1d6-3f7d-44da-934f-4e06dc4aba9c';
+UPDATE public.accounts SET name='Kimia Farma Trading & Distribution', updated_at=now() WHERE id='0fb1df46-f94d-44a4-8f44-279ec09a6009';
