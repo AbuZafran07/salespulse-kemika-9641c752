@@ -165,8 +165,17 @@ export function AllOpenDealsTable({ deals, getSalesName, getAccountName, getAcco
     if (stageFilter.length > 0) result = result.filter(d => stageFilter.includes(d.stage));
     if (segmentFilter.length > 0) result = result.filter(d => segmentFilter.includes(d.segment));
     if (salesFilter.length > 0) result = result.filter(d => salesFilter.includes(d.salesId));
-    if (dateFrom) result = result.filter(d => new Date(d.expectedCloseDate) >= dateFrom);
-    if (dateTo) result = result.filter(d => new Date(d.expectedCloseDate) <= dateTo);
+    // Timezone-safe date comparison: compare YYYY-MM-DD strings to avoid
+    // off-by-one issues caused by local-vs-UTC time when using new Date().
+    const toYMD = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (dateFrom) {
+      const from = toYMD(dateFrom);
+      result = result.filter(d => (d.expectedCloseDate || '').slice(0, 10) >= from);
+    }
+    if (dateTo) {
+      const to = toYMD(dateTo);
+      result = result.filter(d => (d.expectedCloseDate || '').slice(0, 10) <= to);
+    }
 
     if (sortKey) {
       result = [...result].sort((a, b) => {
