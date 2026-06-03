@@ -221,7 +221,9 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
       if (salesFilter.length > 0 && !salesFilter.includes(d.salesId)) return false;
       if (stageFilter.length > 0 && !stageFilter.includes(d.stage)) return false;
       if (monthFilter.length > 0) {
-        const dealDate = d.expectedCloseDate || d.createdAt;
+        // Use expectedCloseDate only (no createdAt fallback) — must align with
+        // the "All Open Deals" table which only filters by expectedCloseDate.
+        const dealDate = d.expectedCloseDate;
         if (!dealDate) return false;
         const dt = new Date(dealDate);
         const dealMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
@@ -286,7 +288,7 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
               <CardTitle className="text-sm font-semibold">Pipeline Kanban</CardTitle>
               {hasActiveFilters && (
                 <span className="text-xs text-muted-foreground font-normal">
-                  {filteredDeals.length} / {deals.length} deals
+                  {filteredDeals.filter(d => !['canceled', 'lost'].includes(d.stage)).length} open / {filteredDeals.length} total / {deals.length} all deals
                 </span>
               )}
             </div>
