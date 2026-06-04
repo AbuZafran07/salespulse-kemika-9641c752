@@ -215,7 +215,8 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
         const q = searchQuery.toLowerCase();
         const matchName = d.name.toLowerCase().includes(q);
         const matchAccount = getAccountName(d.accountId).toLowerCase().includes(q);
-        if (!matchName && !matchAccount) return false;
+        const matchRef = (d.referenceNumber || '').toLowerCase().includes(q);
+        if (!matchName && !matchAccount && !matchRef) return false;
       }
       if (segmentFilter.length > 0 && !segmentFilter.includes(d.segment)) return false;
       if (salesFilter.length > 0 && !salesFilter.includes(d.salesId)) return false;
@@ -296,7 +297,7 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
               <div className="relative flex-1 min-w-[180px] max-w-xs">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
-                  placeholder="Search deal or account..."
+                  placeholder="Cari deal, akun, atau REF..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   className="h-8 pl-8 text-xs"
