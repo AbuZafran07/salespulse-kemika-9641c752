@@ -300,7 +300,7 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
               <div className="relative flex-1 min-w-[180px] max-w-xs">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
-                  placeholder="Cari deal, akun, atau REF..."
+                  placeholder="Cari deal, akun, REF, SO, PO, atau invoice..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   className="h-8 pl-8 text-xs"
