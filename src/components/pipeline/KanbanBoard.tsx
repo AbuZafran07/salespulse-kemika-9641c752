@@ -215,7 +215,8 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
         const q = searchQuery.toLowerCase();
         const matchName = d.name.toLowerCase().includes(q);
         const matchAccount = getAccountName(d.accountId).toLowerCase().includes(q);
-        if (!matchName && !matchAccount) return false;
+        const matchRef = (d.referenceNumber || '').toLowerCase().includes(q);
+        if (!matchName && !matchAccount && !matchRef) return false;
       }
       if (segmentFilter.length > 0 && !segmentFilter.includes(d.segment)) return false;
       if (salesFilter.length > 0 && !salesFilter.includes(d.salesId)) return false;
