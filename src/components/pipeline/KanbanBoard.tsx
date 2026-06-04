@@ -216,7 +216,10 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
         const matchName = d.name.toLowerCase().includes(q);
         const matchAccount = getAccountName(d.accountId).toLowerCase().includes(q);
         const matchRef = (d.referenceNumber || '').toLowerCase().includes(q);
-        if (!matchName && !matchAccount && !matchRef) return false;
+        const matchSO = (d.wmsSoNumber || '').toLowerCase().includes(q);
+        const matchPO = (d.poNumber || '').toLowerCase().includes(q);
+        const matchInv = (d.arInvoiceNumber || '').toLowerCase().includes(q);
+        if (!matchName && !matchAccount && !matchRef && !matchSO && !matchPO && !matchInv) return false;
       }
       if (segmentFilter.length > 0 && !segmentFilter.includes(d.segment)) return false;
       if (salesFilter.length > 0 && !salesFilter.includes(d.salesId)) return false;
