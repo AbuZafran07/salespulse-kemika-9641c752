@@ -161,7 +161,13 @@ Deno.serve(async (req) => {
       });
 
     return new Response(
-      JSON.stringify({ count: results.length, data: results }),
+      JSON.stringify({
+        count: results.length,
+        data: results,
+        ...(search && results.length === 0
+          ? { diagnostics: await diagnoseMissing(supabase, search, segment) }
+          : {}),
+      }),
       {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -178,4 +184,84 @@ function jsonError(status: number, message: string) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+// Investigate why a search term produced no results so WMS can show a
+// meaningful notification (e.g. deal exists but already synced / cancelled /
+// wrong stage / wrong segment / not found at all).
+async function diagnoseMissing(
+  supabase: ReturnType<typeof createClient>,
+  search: string,
+  segment: string,
+) {
+  const safe = search.replace(/[%,()]/g, " ");
+  const pattern = `%${safe}%`;
+
+  // Look up matching deals across ALL stages (no stage/segment filter)
+  const { data: anyDeals } = await supabase
+    .from("deals")
+    .select(
+      "id, reference_number, name, stage, segment, wms_so_number, wms_so_date, wms_cancelled_at, wms_cancel_reason, expected_close_date",
+    )
+    .or(
+      `reference_number.ilike.${pattern},name.ilike.${pattern},wms_so_number.ilike.${pattern}`,
+    )
+    .limit(5);
+
+  if (!anyDeals || anyDeals.length === 0) {
+    return {
+      reason: "not_found",
+      message:
+        `Deal dengan kata kunci "${search}" tidak ditemukan. ` +
+        `Pastikan nomor REF / nama deal sudah benar, atau cek apakah deal sudah dibuat oleh tim Sales.`,
+      suggestions: [
+        "Periksa ejaan nomor REF (contoh format: REF-XX-YYYY-NNNN).",
+        "Konfirmasi ke tim Sales bahwa deal sudah dibuat di Sales Pulse.",
+        "Coba cari dengan nama akun/customer.",
+      ],
+    };
+  }
+
+  const matches = anyDeals.map((d) => {
+    const stageActive = ACTIVE_STAGES.includes(d.stage as string);
+    const segmentMismatch = segment && d.segment !== segment;
+    let reason = "unknown";
+    let message = "";
+
+    if (d.wms_cancelled_at) {
+      reason = "cancelled";
+      message = `Deal "${d.reference_number || d.name}" telah dibatalkan dari WMS` +
+        (d.wms_cancel_reason ? ` (alasan: ${d.wms_cancel_reason}).` : ".");
+    } else if (d.wms_so_number) {
+      reason = "already_synced";
+      message = `Deal "${d.reference_number || d.name}" sudah tersinkron sebagai SO ${d.wms_so_number}` +
+        (d.wms_so_date ? ` pada ${d.wms_so_date}.` : ".");
+    } else if (!stageActive) {
+      reason = "stage_excluded";
+      message = `Deal "${d.reference_number || d.name}" berada di stage "${d.stage}" sehingga tidak muncul. ` +
+        `Hanya stage Prospect, Quotation, Negotiation, dan PO Secured yang dapat diproses ke WMS.`;
+    } else if (segmentMismatch) {
+      reason = "segment_mismatch";
+      message = `Deal "${d.reference_number || d.name}" memiliki segment ${d.segment}, ` +
+        `tidak sesuai dengan filter segment "${segment}" yang dipilih.`;
+    } else {
+      reason = "hidden";
+      message = `Deal "${d.reference_number || d.name}" tersembunyi oleh filter aktif. Coba reset filter dan cari ulang.`;
+    }
+
+    return {
+      reference_number: d.reference_number,
+      deal_name: d.name,
+      stage: d.stage,
+      segment: d.segment,
+      reason,
+      message,
+    };
+  });
+
+  return {
+    reason: matches[0].reason,
+    message: matches[0].message,
+    matches,
+  };
 }
