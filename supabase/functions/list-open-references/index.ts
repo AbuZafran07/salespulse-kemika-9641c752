@@ -40,9 +40,11 @@ Deno.serve(async (req) => {
 
     // 2. Optional query params: ?search=abc&segment=B2B&limit=100
     const url = new URL(req.url);
-    const search = (url.searchParams.get("search") || "").trim().toLowerCase();
+    const rawSearch = (url.searchParams.get("search") || "").trim();
+    const search = rawSearch.toLowerCase();
     const segment = (url.searchParams.get("segment") || "").trim();
     const limit = Math.min(parseInt(url.searchParams.get("limit") || "500", 10), 1000);
+    const isExactReferenceSearch = /^ref-[a-z0-9]+-\d{4}-\d{4}$/i.test(rawSearch);
 
     // 3. Init Supabase admin client
     const supabase = createClient(
@@ -60,7 +62,9 @@ Deno.serve(async (req) => {
       .order("created_at", { ascending: false })
       .limit(limit);
 
-    if (segment) query = query.eq("segment", segment);
+    // Exact REF searches must still find the deal even if WMS has an active
+    // segment filter (for example WMS defaulting to B2B while the REF is B2G).
+    if (segment && !isExactReferenceSearch) query = query.eq("segment", segment);
 
     // Apply search at DB level so matching deals are returned regardless
     // of their position in the created_at ordering (otherwise older deals
