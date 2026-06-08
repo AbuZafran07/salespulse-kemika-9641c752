@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     const search = (url.searchParams.get("search") || "").trim().toLowerCase();
     const segment = (url.searchParams.get("segment") || "").trim();
-    const limit = Math.min(parseInt(url.searchParams.get("limit") || "200", 10), 500);
+    const limit = Math.min(parseInt(url.searchParams.get("limit") || "500", 10), 1000);
 
     // 3. Init Supabase admin client
     const supabase = createClient(
@@ -61,6 +61,18 @@ Deno.serve(async (req) => {
       .limit(limit);
 
     if (segment) query = query.eq("segment", segment);
+
+    // Apply search at DB level so deals are matched regardless of position
+    // in the created_at ordering (otherwise older deals beyond `limit`
+    // would silently disappear from WMS search results).
+    if (search) {
+      const safe = search.replace(/[%,()]/g, " ");
+      // Match on reference_number or deal name first; account/customer
+      // matching is still handled in post-filter below.
+      query = query.or(
+        `reference_number.ilike.%${safe}%,name.ilike.%${safe}%,wms_so_number.ilike.%${safe}%`,
+      );
+    }
 
     const { data: deals, error: dealsErr } = await query;
     if (dealsErr) {
