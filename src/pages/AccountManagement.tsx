@@ -97,7 +97,9 @@ export default function AccountManagement() {
   };
 
   const hasAccess = true; // All authenticated users can view
-  const canEdit = userRole && ['super_admin', 'admin', 'staff'].includes(userRole.system_role);
+  // Only super_admin and admin can create/edit/delete accounts.
+  // staff (User / Staff / Operator) and viewer are read-only.
+  const canEdit = !!userRole && ['super_admin', 'admin'].includes(userRole.system_role);
 
   const fetchAccounts = async () => {
     if (!user) return;
