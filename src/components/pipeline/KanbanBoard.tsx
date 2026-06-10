@@ -241,6 +241,23 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
 
   const kanbanData = stageOrder.map(stage => {
     const stageDeals = filteredDeals.filter(d => d.stage === stage);
+    // Default sort: ascending by relevant date per stage
+    // - prospect/quotation/negotiation → createdAt
+    // - po_secured → PO date (stored in expectedCloseDate when PO secured)
+    // - invoice_issued → arInvoiceDate
+    const getSortDate = (d: typeof stageDeals[number]): string => {
+      if (stage === 'po_secured') return d.expectedCloseDate || d.createdAt || '';
+      if (stage === 'invoice_issued') return d.arInvoiceDate || d.expectedCloseDate || d.createdAt || '';
+      return d.createdAt || '';
+    };
+    stageDeals.sort((a, b) => {
+      const da = getSortDate(a);
+      const db = getSortDate(b);
+      if (!da && !db) return 0;
+      if (!da) return 1;
+      if (!db) return -1;
+      return da.localeCompare(db);
+    });
     const totalValue = stageDeals.reduce((s, d) => s + d.value, 0);
     return { stage, label: stageLabels[stage], color: stageColors[stage], deals: stageDeals, totalValue };
   });
