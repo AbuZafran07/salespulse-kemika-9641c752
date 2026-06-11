@@ -250,13 +250,14 @@ export function KanbanBoard({ deals, getAccountName, getAccountPIC, getSalesName
       if (stage === 'invoice_issued') return d.arInvoiceDate || d.expectedCloseDate || d.createdAt || '';
       return d.createdAt || '';
     };
+    const isDescending = stage === 'po_secured' || stage === 'invoice_issued';
     stageDeals.sort((a, b) => {
       const da = getSortDate(a);
       const db = getSortDate(b);
       if (!da && !db) return 0;
       if (!da) return 1;
       if (!db) return -1;
-      return da.localeCompare(db);
+      return isDescending ? db.localeCompare(da) : da.localeCompare(db);
     });
     const totalValue = stageDeals.reduce((s, d) => s + d.value, 0);
     return { stage, label: stageLabels[stage], color: stageColors[stage], deals: stageDeals, totalValue };
