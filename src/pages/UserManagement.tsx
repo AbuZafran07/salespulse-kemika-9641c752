@@ -362,6 +362,24 @@ export default function UserManagement() {
                   </SelectContent>
                 </Select>
               </div>
+              {isSuperAdmin && (
+                <div>
+                  <Label className="text-xs">Izin Kelola Akun/Customer</Label>
+                  <Select
+                    value={editAccountsEditor ? 'yes' : 'no'}
+                    onValueChange={v => setEditAccountsEditor(v === 'yes')}
+                  >
+                    <SelectTrigger className="mt-1 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="no" className="text-sm">Tidak (Read-only)</SelectItem>
+                      <SelectItem value="yes" className="text-sm">Ya (Boleh Tambah/Edit/Hapus)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    Berlaku untuk user dengan System Role <em>User / Staff / Operator</em>. Admin & Super Admin sudah otomatis bisa.
+                  </p>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(false)}>Batal</Button>
                 <Button size="sm" onClick={handleSaveEdit} disabled={saving}>
