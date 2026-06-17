@@ -48,7 +48,7 @@ const PROVINCES = [
 ];
 
 export default function AccountManagement() {
-  const { user, userRole, loading: authLoading } = useAuth();
+  const { user, userRole, profile, loading: authLoading } = useAuth();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
