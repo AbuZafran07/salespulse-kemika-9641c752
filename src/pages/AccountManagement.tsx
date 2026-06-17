@@ -48,7 +48,7 @@ const PROVINCES = [
 ];
 
 export default function AccountManagement() {
-  const { user, userRole, loading: authLoading } = useAuth();
+  const { user, userRole, profile, loading: authLoading } = useAuth();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -97,9 +97,10 @@ export default function AccountManagement() {
   };
 
   const hasAccess = true; // All authenticated users can view
-  // Only super_admin and admin can create/edit/delete accounts.
-  // staff (User / Staff / Operator) and viewer are read-only.
-  const canEdit = !!userRole && ['super_admin', 'admin'].includes(userRole.system_role);
+  // super_admin and admin always; staff/user/operator only if profile.accounts_editor = true.
+  const canEdit =
+    (!!userRole && ['super_admin', 'admin'].includes(userRole.system_role)) ||
+    !!profile?.accounts_editor;
 
   const fetchAccounts = async () => {
     if (!user) return;

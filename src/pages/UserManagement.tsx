@@ -43,6 +43,7 @@ interface UserRow {
   org_role: string | null;
   system_role: string | null;
   is_active: boolean;
+  accounts_editor: boolean;
   created_at: string;
   has_role: boolean;
 }
@@ -61,6 +62,7 @@ export default function UserManagement() {
   const [editOrgRole, setEditOrgRole] = useState('');
   const [editSystemRole, setEditSystemRole] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
+  const [editAccountsEditor, setEditAccountsEditor] = useState(false);
 
   const isSuperAdmin = userRole?.system_role === 'super_admin';
 
@@ -70,7 +72,7 @@ export default function UserManagement() {
     setLoading(true);
     const { data: profiles, error: pErr } = await supabase
       .from('profiles')
-      .select('user_id, full_name, email, division, is_active, created_at');
+      .select('user_id, full_name, email, division, is_active, accounts_editor, created_at');
 
     if (pErr) {
       toast({ title: 'Error', description: pErr.message, variant: 'destructive' });
@@ -91,6 +93,7 @@ export default function UserManagement() {
         org_role: role?.org_role ?? null,
         system_role: role?.system_role ?? null,
         is_active: (p as any).is_active ?? true,
+        accounts_editor: ((p as any).accounts_editor ?? false) as boolean,
         created_at: p.created_at,
         has_role: !!role,
       };
@@ -106,6 +109,7 @@ export default function UserManagement() {
     setEditOrgRole(u.org_role || '');
     setEditSystemRole(u.system_role || '');
     setEditIsActive(u.is_active);
+    setEditAccountsEditor(u.accounts_editor);
     setEditOpen(true);
   }
 
@@ -113,10 +117,17 @@ export default function UserManagement() {
     if (!editUser) return;
     setSaving(true);
 
-    // Update profile (division, is_active)
+    // Update profile (division, is_active, accounts_editor — flag only sent by super_admin)
+    const profileUpdate: Record<string, unknown> = {
+      division: editDivision || null,
+      is_active: editIsActive,
+    };
+    if (isSuperAdmin) {
+      profileUpdate.accounts_editor = editAccountsEditor;
+    }
     const { error: profileErr } = await supabase
       .from('profiles')
-      .update({ division: editDivision || null, is_active: editIsActive })
+      .update(profileUpdate as any)
       .eq('user_id', editUser.user_id);
 
     if (profileErr) {
@@ -351,6 +362,24 @@ export default function UserManagement() {
                   </SelectContent>
                 </Select>
               </div>
+              {isSuperAdmin && (
+                <div>
+                  <Label className="text-xs">Izin Kelola Akun/Customer</Label>
+                  <Select
+                    value={editAccountsEditor ? 'yes' : 'no'}
+                    onValueChange={v => setEditAccountsEditor(v === 'yes')}
+                  >
+                    <SelectTrigger className="mt-1 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="no" className="text-sm">Tidak (Read-only)</SelectItem>
+                      <SelectItem value="yes" className="text-sm">Ya (Boleh Tambah/Edit/Hapus)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    Berlaku untuk user dengan System Role <em>User / Staff / Operator</em>. Admin & Super Admin sudah otomatis bisa.
+                  </p>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(false)}>Batal</Button>
                 <Button size="sm" onClick={handleSaveEdit} disabled={saving}>

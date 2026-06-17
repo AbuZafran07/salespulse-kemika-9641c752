@@ -7,7 +7,7 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  profile: { id: string; full_name: string; email: string; segment: string; region: string; avatar_url: string | null } | null;
+  profile: { id: string; full_name: string; email: string; segment: string; region: string; avatar_url: string | null; accounts_editor: boolean } | null;
   userRole: { org_role: string; system_role: string } | null;
   signOut: () => Promise<void>;
 }
@@ -81,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           segment: profileRes.data.segment as string,
           region: profileRes.data.region as string,
           avatar_url: signedAvatar,
+          accounts_editor: ((profileRes.data as any).accounts_editor ?? false) as boolean,
         });
       }
 

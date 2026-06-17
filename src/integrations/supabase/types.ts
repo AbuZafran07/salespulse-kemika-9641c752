@@ -1143,6 +1143,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          accounts_editor: boolean
           avatar_url: string | null
           created_at: string
           division: string | null
@@ -1158,6 +1159,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          accounts_editor?: boolean
           avatar_url?: string | null
           created_at?: string
           division?: string | null
@@ -1173,6 +1175,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          accounts_editor?: boolean
           avatar_url?: string | null
           created_at?: string
           division?: string | null
@@ -1376,6 +1379,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_manage_accounts: { Args: { _user_id: string }; Returns: boolean }
       generate_deal_reference_number: {
         Args: { _sales_id: string; _year: number }
         Returns: string
