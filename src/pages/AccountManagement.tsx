@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { canManageAccounts } from '@/lib/accountPermissions';
 
 interface Account {
   id: string;
@@ -98,9 +99,7 @@ export default function AccountManagement() {
 
   const hasAccess = true; // All authenticated users can view
   // super_admin and admin always; staff/user/operator only if profile.accounts_editor = true.
-  const canEdit =
-    (!!userRole && ['super_admin', 'admin'].includes(userRole.system_role)) ||
-    !!profile?.accounts_editor;
+  const canEdit = canManageAccounts(userRole, profile);
 
   const fetchAccounts = async () => {
     if (!user) return;
