@@ -835,6 +835,8 @@ const Products = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <ProductExportDialog open={exportOpen} onOpenChange={setExportOpen} />
     </div>
   );
 };
