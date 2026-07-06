@@ -11,6 +11,9 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { RefreshKPIsButton } from '@/components/RefreshKPIsButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
+import { Download } from 'lucide-react';
+import { ProductExportDialog } from '@/components/products/ProductExportDialog';
 
 interface ProductWithSales {
   id: string;
@@ -85,6 +88,9 @@ const Products = () => {
   const [gapDetailLoading, setGapDetailLoading] = useState(false);
   const [gapDetailItems, setGapDetailItems] = useState<DealLineItem[]>([]);
   const [gapDetailInvoices, setGapDetailInvoices] = useState<DealInvoiceRow[]>([]);
+
+  // Export dialog
+  const [exportOpen, setExportOpen] = useState(false);
 
   const openGapDetail = useCallback(async (row: DealGapRow) => {
     setGapDetailRow(row);
@@ -476,6 +482,14 @@ const Products = () => {
               </span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setExportOpen(true)}
+              >
+                <Download className="h-3.5 w-3.5" /> Export
+              </Button>
               <Select value={categoryFilter} onValueChange={setCategoryFilter}>
                 <SelectTrigger className="h-8 w-[150px] text-xs">
                   <SelectValue placeholder="Kategori" />
