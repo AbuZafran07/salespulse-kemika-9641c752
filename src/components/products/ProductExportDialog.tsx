@@ -7,6 +7,10 @@ import { Loader2, Download, FileSpreadsheet } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import * as XLSX from 'xlsx';
 import { toast } from '@/hooks/use-toast';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 interface Props {
   open: boolean;
@@ -43,6 +47,7 @@ export function ProductExportDialog({ open, onOpenChange }: Props) {
   const [selSales, setSelSales] = useState<Set<string>>(new Set());
   const [selMonth, setSelMonth] = useState<Set<number>>(new Set());
   const [selYear, setSelYear] = useState<Set<number>>(new Set());
+  const [format, setFormat] = useState<'xlsx' | 'csv' | 'pdf'>('xlsx');
 
   useEffect(() => {
     if (!open) return;
@@ -152,12 +157,51 @@ export function ProductExportDialog({ open, onOpenChange }: Props) {
       'Stage': r.stage,
       'Close Date': r.closeDate,
     }));
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Product Detail');
     const ts = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `product-performance-detail-${ts}.xlsx`);
-    toast({ title: 'Export berhasil', description: `${filtered.length} baris diekspor.` });
+    const baseName = `product-performance-detail-${ts}`;
+    let fileName = '';
+    if (format === 'xlsx') {
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Product Detail');
+      fileName = `${baseName}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+    } else if (format === 'csv') {
+      const ws = XLSX.utils.json_to_sheet(data);
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      fileName = `${baseName}.csv`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName; a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+      doc.setFontSize(12);
+      doc.text('Product Performance — Detail Produk', 40, 30);
+      doc.setFontSize(8);
+      doc.text(`Diekspor: ${new Date().toLocaleString('id-ID')}  •  ${filtered.length} baris`, 40, 44);
+      const headers = Object.keys(data[0]);
+      const body = data.map(row => headers.map(h => {
+        const v = (row as any)[h];
+        if (typeof v === 'number' && (h.includes('Rp') || h === 'Qty')) return v.toLocaleString('id-ID');
+        return v ?? '';
+      }));
+      autoTable(doc, {
+        head: [headers],
+        body,
+        startY: 55,
+        styles: { fontSize: 6, cellPadding: 2 },
+        headStyles: { fillColor: [30, 41, 59], textColor: 255 },
+        theme: 'striped',
+      });
+      fileName = `${baseName}.pdf`;
+      doc.save(fileName);
+    }
+    toast({
+      title: 'Export berhasil',
+      description: `${filtered.length} baris diekspor sebagai ${fileName}. File tersimpan di folder Downloads browser Anda.`,
+    });
   };
 
   const Section = <T extends string | number>(props: {
@@ -220,6 +264,26 @@ export function ProductExportDialog({ open, onOpenChange }: Props) {
               <Section title="Sales Person" items={salesPeople} sel={selSales} setter={setSelSales} />
               <Section title="Bulan" items={months} sel={selMonth} setter={setSelMonth} label={(m) => MONTH_LABELS[(m as number) - 1]} />
               <Section title="Tahun" items={years} sel={selYear} setter={setSelYear} />
+            </div>
+            <div className="border border-border rounded-md p-3 mt-1">
+              <h4 className="text-xs font-semibold mb-2">Format Export</h4>
+              <RadioGroup value={format} onValueChange={(v) => setFormat(v as any)} className="flex flex-wrap gap-4">
+                <div className="flex items-center gap-2">
+                  <RadioGroupItem value="xlsx" id="fmt-xlsx" />
+                  <Label htmlFor="fmt-xlsx" className="text-xs cursor-pointer">Excel (.xlsx)</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <RadioGroupItem value="csv" id="fmt-csv" />
+                  <Label htmlFor="fmt-csv" className="text-xs cursor-pointer">CSV (.csv)</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <RadioGroupItem value="pdf" id="fmt-pdf" />
+                  <Label htmlFor="fmt-pdf" className="text-xs cursor-pointer">PDF (.pdf)</Label>
+                </div>
+              </RadioGroup>
+              <p className="text-[10px] text-muted-foreground mt-2">
+                📁 File akan diunduh ke folder <span className="font-semibold text-foreground">Downloads</span> browser Anda (mis. <code>~/Downloads</code> di macOS/Linux, <code>C:\Users\&lt;user&gt;\Downloads</code> di Windows). Lokasi dapat berbeda jika browser Anda diatur untuk menanyakan tujuan simpan.
+              </p>
             </div>
             <div className="text-xs text-muted-foreground pt-2 border-t border-border">
               <span className="font-semibold text-foreground tabular-nums">{filtered.length}</span> dari {rows.length} baris terpilih untuk export.
