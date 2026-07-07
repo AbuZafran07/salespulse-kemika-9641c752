@@ -8,12 +8,13 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { CalendarDays, Building2, User, MapPin, TrendingUp, Clock, FileText, Package, Hash, Phone, Mail, Contact, ExternalLink, Warehouse, Receipt, CheckCircle2, AlertTriangle, RefreshCw, Loader2, XCircle } from 'lucide-react';
+import { CalendarDays, Building2, User, MapPin, TrendingUp, Clock, FileText, Package, Hash, Phone, Mail, Contact, ExternalLink, Warehouse, Receipt, CheckCircle2, AlertTriangle, RefreshCw, Loader2, XCircle, FilePlus2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { QuotationFormDialog } from '@/components/quotations/QuotationFormDialog';
 
 export interface AccountPIC {
   picName?: string;
@@ -62,6 +63,8 @@ export function DealDetailDialog({ deal, open, onOpenChange, getAccountName, get
     eventType?: string;
     timestamp?: string;
   } | null>(null);
+
+  const [quotationOpen, setQuotationOpen] = useState(false);
 
   const handleResyncWms = async () => {
     if (!deal) return;
@@ -460,6 +463,19 @@ export function DealDetailDialog({ deal, open, onOpenChange, getAccountName, get
           )}
         </div>
         )}
+        {deal && (
+          <div className="pt-2 border-t mt-3">
+            <Button
+              onClick={() => setQuotationOpen(true)}
+              className="w-full gap-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white"
+              size="sm"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Generate Quotation dari Deal Ini
+            </Button>
+          </div>
+        )}
+        <QuotationFormDialog open={quotationOpen} onOpenChange={setQuotationOpen} presetDealId={deal?.id} />
       </DialogContent>
     </Dialog>
   );
