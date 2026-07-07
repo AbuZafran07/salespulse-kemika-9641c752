@@ -1207,6 +1207,165 @@ export type Database = {
           },
         ]
       }
+      quotation_items: {
+        Row: {
+          category: string | null
+          created_at: string
+          discount_percent: number
+          id: string
+          line_total: number
+          price_per_unit: number
+          product_id: string | null
+          product_name: string
+          qty: number
+          quotation_id: string
+          sort_order: number
+          unit: string
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string
+          discount_percent?: number
+          id?: string
+          line_total?: number
+          price_per_unit?: number
+          product_id?: string | null
+          product_name: string
+          qty?: number
+          quotation_id: string
+          sort_order?: number
+          unit?: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          discount_percent?: number
+          id?: string
+          line_total?: number
+          price_per_unit?: number
+          product_id?: string | null
+          product_name?: string
+          qty?: number
+          quotation_id?: string
+          sort_order?: number
+          unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotation_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotation_items_quotation_id_fkey"
+            columns: ["quotation_id"]
+            isOneToOne: false
+            referencedRelation: "quotations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quotations: {
+        Row: {
+          account_id: string | null
+          created_at: string
+          currency: string
+          deal_id: string | null
+          discount_amount: number
+          discount_percent: number
+          id: string
+          notes: string | null
+          pic_contact: string | null
+          pic_email: string | null
+          pic_name: string | null
+          quotation_date: string
+          quotation_number: string
+          responded_at: string | null
+          sales_id: string
+          sent_at: string | null
+          status: Database["public"]["Enums"]["quotation_status"]
+          subtotal: number
+          tax_amount: number
+          tax_percent: number
+          terms_conditions: string | null
+          title: string
+          total_amount: number
+          updated_at: string
+          valid_until: string | null
+        }
+        Insert: {
+          account_id?: string | null
+          created_at?: string
+          currency?: string
+          deal_id?: string | null
+          discount_amount?: number
+          discount_percent?: number
+          id?: string
+          notes?: string | null
+          pic_contact?: string | null
+          pic_email?: string | null
+          pic_name?: string | null
+          quotation_date?: string
+          quotation_number: string
+          responded_at?: string | null
+          sales_id: string
+          sent_at?: string | null
+          status?: Database["public"]["Enums"]["quotation_status"]
+          subtotal?: number
+          tax_amount?: number
+          tax_percent?: number
+          terms_conditions?: string | null
+          title?: string
+          total_amount?: number
+          updated_at?: string
+          valid_until?: string | null
+        }
+        Update: {
+          account_id?: string | null
+          created_at?: string
+          currency?: string
+          deal_id?: string | null
+          discount_amount?: number
+          discount_percent?: number
+          id?: string
+          notes?: string | null
+          pic_contact?: string | null
+          pic_email?: string | null
+          pic_name?: string | null
+          quotation_date?: string
+          quotation_number?: string
+          responded_at?: string | null
+          sales_id?: string
+          sent_at?: string | null
+          status?: Database["public"]["Enums"]["quotation_status"]
+          subtotal?: number
+          tax_amount?: number
+          tax_percent?: number
+          terms_conditions?: string | null
+          title?: string
+          total_amount?: number
+          updated_at?: string
+          valid_until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotations_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotations_deal_id_fkey"
+            columns: ["deal_id"]
+            isOneToOne: false
+            referencedRelation: "deals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sales_activities: {
         Row: {
           account_id: string | null
@@ -1384,6 +1543,7 @@ export type Database = {
         Args: { _sales_id: string; _year: number }
         Returns: string
       }
+      generate_quotation_number: { Args: { _date?: string }; Returns: string }
       get_accounts_basic: {
         Args: never
         Returns: {
@@ -1622,6 +1782,7 @@ export type Database = {
         | "commissioner"
         | "manager"
         | "staff_operational"
+      quotation_status: "draft" | "sent" | "accepted" | "rejected" | "expired"
       system_role: "super_admin" | "admin" | "staff" | "viewer"
     }
     CompositeTypes: {
@@ -1797,6 +1958,7 @@ export const Constants = {
         "manager",
         "staff_operational",
       ],
+      quotation_status: ["draft", "sent", "accepted", "rejected", "expired"],
       system_role: ["super_admin", "admin", "staff", "viewer"],
     },
   },
