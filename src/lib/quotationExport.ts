@@ -282,8 +282,11 @@ export async function exportQuotationDOCXWithTemplate(q: QuotationExportData, tp
   const doc = new Document({
     sections: [{
       children: [
-        new Paragraph({ children: [new TextRun({ text: 'KEMIKA', bold: true, size: 32 })] }),
-        new Paragraph({ children: [new TextRun({ text: 'Sales Performance & Quotation System', size: 18 })] }),
+        new Paragraph({ children: [new TextRun({ text: tpl.company_name || 'KEMIKA', bold: true, size: 32 })] }),
+        ...(tpl.company_address ? [new Paragraph({ children: [new TextRun({ text: tpl.company_address, size: 18 })] })] : []),
+        ...([tpl.company_phone, tpl.company_email, tpl.company_website].filter(Boolean).length
+          ? [new Paragraph({ children: [new TextRun({ text: [tpl.company_phone, tpl.company_email, tpl.company_website].filter(Boolean).join(' • '), size: 18 })] })]
+          : []),
         new Paragraph({ text: '' }),
         new Paragraph({
           alignment: AlignmentType.CENTER,
@@ -312,9 +315,14 @@ export async function exportQuotationDOCXWithTemplate(q: QuotationExportData, tp
           new Paragraph({ children: [new TextRun({ text: 'Catatan:', bold: true, size: 20 })] }),
           new Paragraph({ children: [new TextRun({ text: q.notes, size: 18 })] }),
         ] : []),
-        ...(q.terms_conditions ? [
+        ...((q.terms_conditions || tpl.default_terms_conditions) ? [
           new Paragraph({ children: [new TextRun({ text: 'Syarat & Ketentuan:', bold: true, size: 20 })] }),
-          new Paragraph({ children: [new TextRun({ text: q.terms_conditions, size: 18 })] }),
+          new Paragraph({ children: [new TextRun({ text: (q.terms_conditions || tpl.default_terms_conditions)!, size: 18 })] }),
+        ] : []),
+        ...(tpl.bank_info ? [
+          new Paragraph({ text: '' }),
+          new Paragraph({ children: [new TextRun({ text: 'Informasi Pembayaran:', bold: true, size: 20 })] }),
+          new Paragraph({ children: [new TextRun({ text: tpl.bank_info, size: 18 })] }),
         ] : []),
         new Paragraph({ text: '' }),
         new Paragraph({ text: '' }),
@@ -322,8 +330,9 @@ export async function exportQuotationDOCXWithTemplate(q: QuotationExportData, tp
         new Paragraph({ text: '' }),
         new Paragraph({ text: '' }),
         new Paragraph({ text: '' }),
-        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: q.sales_name, bold: true, size: 22 })] }),
-        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Sales Representative', size: 16 })] }),
+        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: tpl.signature_name || q.sales_name, bold: true, size: 22 })] }),
+        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: tpl.signature_title || 'Sales Representative', size: 16 })] }),
+        ...(tpl.footer_text ? [new Paragraph({ text: '' }), new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: tpl.footer_text, italics: true, size: 16, color: '888888' })] })] : []),
       ],
     }],
   });
