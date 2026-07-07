@@ -13,6 +13,7 @@ import MyPerformance from "./pages/MyPerformance";
 import MyKPIs from "./pages/MyKPIs";
 import MyActivities from "./pages/MyActivities";
 import MyPipeline from "./pages/MyPipeline";
+import MyQuotations from "./pages/MyQuotations";
 import TeamPerformance from "./pages/TeamPerformance";
 import SegmentPerformance from "./pages/SegmentPerformance";
 import Pipeline from "./pages/Pipeline";
@@ -63,6 +64,7 @@ function ProtectedRoutes() {
           <Route path="/my-performance/kpis" element={<MyKPIs />} />
           <Route path="/my-performance/activities" element={<MyActivities />} />
           <Route path="/my-performance/pipeline" element={<MyPipeline />} />
+          <Route path="/my-performance/quotations" element={<MyQuotations />} />
           <Route path="/team-performance" element={<TeamPerformance />} />
           <Route path="/segment-performance" element={<SegmentPerformance />} />
           <Route path="/pipeline" element={<Pipeline />} />
@@ -79,6 +81,7 @@ function ProtectedRoutes() {
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/statement" element={<StatementReport />} />
           <Route path="/reports/downloads" element={<DownloadManager />} />
+          <Route path="/reports/quotations" element={<MyQuotations adminView />} />
           <Route path="/admin" element={<AdminPanel />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />
