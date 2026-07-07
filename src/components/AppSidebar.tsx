@@ -24,6 +24,7 @@ const allMyPerformanceSubItems = [
   { title: "My KPI's & Scores", url: '/my-performance/kpis', icon: Target, salesOnly: false },
   { title: 'My Activities', url: '/my-performance/activities', icon: Activity, salesOnly: false },
   { title: 'My Leads & Forecast', url: '/my-performance/pipeline', icon: GitBranch, salesOnly: true },
+  { title: 'My Quotations', url: '/my-performance/quotations', icon: FileText, salesOnly: false },
 ];
 
 const navItems = [
@@ -72,6 +73,7 @@ export function AppSidebar() {
   const isMyPerfActive = location.pathname.startsWith('/my-performance');
   const isMasterDataActive = ['/accounts', '/users', '/product-master'].includes(location.pathname);
   const isReportActive = ['/reports', '/reports/statement', '/reports/downloads'].includes(location.pathname);
+  const isReportActiveExt = isReportActive || location.pathname === '/reports/quotations';
 
   const [pendingDeletions, setPendingDeletions] = useState(0);
 
@@ -248,7 +250,8 @@ export function AppSidebar() {
                 {/* Reports — collapsible */}
                 <SidebarMenuItem>
                   <Collapsible defaultOpen={isReportActive}>
-                    <CollapsibleTrigger className={`flex items-center w-full gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent/50 text-sidebar-foreground ${isReportActive ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium' : ''}`}>
+                  <Collapsible defaultOpen={isReportActiveExt}>
+                    <CollapsibleTrigger className={`flex items-center w-full gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent/50 text-sidebar-foreground ${isReportActiveExt ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium' : ''}`}>
                       <FileText className="h-4 w-4 shrink-0" />
                       {!collapsed && (
                         <>
@@ -286,6 +289,21 @@ export function AppSidebar() {
                               </NavLink>
                             </SidebarMenuButton>
                           </SidebarMenuItem>
+                          {isAdmin && (
+                            <SidebarMenuItem>
+                              <SidebarMenuButton asChild>
+                                <NavLink
+                                  to="/reports/quotations"
+                                  end
+                                  className="hover:bg-sidebar-accent/50 text-sidebar-foreground text-xs"
+                                  activeClassName="bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                                >
+                                  <FileText className="mr-2 h-3.5 w-3.5 shrink-0" />
+                                  <span>Semua Quotation</span>
+                                </NavLink>
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          )}
                         </SidebarMenu>
                       </CollapsibleContent>
                     )}
