@@ -9,6 +9,7 @@ import { KPITemplateManagement } from '@/components/admin/KPITemplateManagement'
 import { MonthlyKPITargets } from '@/components/admin/MonthlyKPITargets';
 import { KPICalculationEngine } from '@/components/admin/KPICalculationEngine';
 import { RevenueTargetManagement } from '@/components/admin/RevenueTargetManagement';
+import { QuotationTemplateEditor } from '@/components/admin/QuotationTemplateEditor';
 import { useToast } from '@/hooks/use-toast';
 
 const AdminPanel = () => {
@@ -58,6 +59,9 @@ const AdminPanel = () => {
           <TabsTrigger value="kpi-engine">
             <TrendingUp className="h-4 w-4 mr-1" /> KPI Engine
           </TabsTrigger>
+          <TabsTrigger value="quotation-template">
+            <FileText className="h-4 w-4 mr-1" /> Template Quotation
+          </TabsTrigger>
           {isSuperAdmin && (
             <TabsTrigger value="config">
               <Sliders className="h-4 w-4 mr-1" /> Configuration
@@ -83,6 +87,10 @@ const AdminPanel = () => {
 
         <TabsContent value="kpi-engine" className="mt-4">
           <KPICalculationEngine />
+        </TabsContent>
+
+        <TabsContent value="quotation-template" className="mt-4">
+          <QuotationTemplateEditor />
         </TabsContent>
 
         {isSuperAdmin && (
