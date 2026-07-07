@@ -1,72 +1,63 @@
-## Fitur: Quotation (Penawaran)
+## Fitur yang akan ditambahkan
 
-### Penempatan Menu
-1. **My Performance → My Quotations** (halaman list milik sales/supervisor)
-2. **Deal Detail Dialog → tombol "Generate Quotation"** (auto-fill dari deal)
-3. **Menu Reports → Quotation** (khusus admin/super_admin: lihat semua)
+### 1. Editor Template Quotation (Admin/Super Admin)
 
-### Database (migration)
+**Tabel baru `quotation_templates`** (single-row global settings, di-key oleh `id='default'`)
+- `company_name` (default "KEMIKA")
+- `company_address` (multiline)
+- `company_phone`, `company_email`, `company_website`
+- `logo_url` (optional, upload ke storage `report-files`)
+- `number_format` (default `QTN/YYYYMMDD.NNN`) — placeholder: `YYYY`, `MM`, `DD`, `NNN`
+- `footer_text` (multiline, mis. "Terima kasih atas kepercayaan Anda")
+- `default_terms_conditions` (multiline)
+- `default_tax_percent`, `default_validity_days`
+- `bank_info` (multiline — nama bank, no rekening, atas nama)
+- `signature_name`, `signature_title` (tanda tangan default)
 
-**Table `quotations`**
-- `id`, `quotation_number` (unique, format `QTN/YYYYMMDD.NNN`), `deal_id` (nullable — mode manual), `account_id`, `sales_id`
-- `title`, `valid_until` (date), `currency` (default IDR), `tax_percent` (default 11), `discount_percent`, `notes`, `terms_conditions`
-- `subtotal`, `discount_amount`, `tax_amount`, `total_amount` (numeric)
-- `pic_name`, `pic_email`, `pic_contact` (snapshot dari account)
-- `status` enum (`draft`, `sent`, `accepted`, `rejected`, `expired`)
-- `sent_at`, `responded_at`, `created_at`, `updated_at`
+**RLS**: SELECT semua authenticated; INSERT/UPDATE hanya `super_admin`/`admin`.
 
-**Table `quotation_items`**
-- `id`, `quotation_id` (FK cascade), `product_id` (nullable), `product_name`, `category`, `unit`, `qty`, `price_per_unit`, `discount_percent`, `line_total`, `sort_order`
+**Halaman baru `Admin Panel → Tab "Template Quotation"`** (`src/components/admin/QuotationTemplateEditor.tsx`)
+- Form lengkap dengan preview live PDF di sisi kanan
+- Upload logo (optional)
+- Reset ke default
 
-**RPC `generate_quotation_number(_date date)`** — SECURITY DEFINER, auto-increment sequence harian: `QTN/20260707.001`, `.002`, dst.
+**Update `src/lib/quotationExport.ts`** — terima parameter `template`, gunakan untuk kop/alamat/footer/bank di semua format (PDF, DOCX, XLSX).
 
-**RLS**
-- SELECT: `super_admin`/`admin`/`staff` semua; sales melihat miliknya + supervisor chain
-- INSERT/UPDATE/DELETE: owner (`sales_id = auth.uid()`) untuk draft; admin bebas; status `sent`/`accepted`/`rejected` tidak bisa diedit non-admin (hanya update status)
+**Update `generate_quotation_number` RPC** — baca `number_format` dari template, substitusi placeholder.
 
-**GRANT** `SELECT, INSERT, UPDATE, DELETE` ke `authenticated`; `ALL` ke `service_role`.
+### 2. Filter Status & Pencarian di My Quotations
 
-### Frontend
+Halaman sudah memiliki filter status/bulan/tahun/search. Yang ditambahkan:
+- Highlight/reset button "Bersihkan Filter"
+- Chip counter per status di atas tabel (klik untuk quick-filter)
+- Debounced search (200ms) untuk performa
+- Tampilkan jumlah hasil ("Menampilkan X dari Y quotation")
 
-**Halaman baru `src/pages/MyQuotations.tsx`**
-- Tabel list quotation user (kolom: No, Tanggal, Customer, Total, Status, Valid Until, Aksi)
-- Filter: status, bulan, tahun, customer
-- Tombol "Buat Quotation Baru" → dialog form (mode manual / pilih deal)
-- Action per row: View/Edit (draft only), Download (PDF/DOCX/XLSX), Update Status, Delete
+### 3. Audit Trail Quotation
 
-**Dialog `src/components/quotations/QuotationFormDialog.tsx`**
-- Mode toggle: **Dari Deal** (combobox deal → auto-fill account, produk, PIC) vs **Manual** (pilih account, tambah item manual)
-- Field: title, valid_until, discount %, tax %, notes, T&C
-- Items grid: pilih produk dari master, qty, price, line subtotal
-- Live calc subtotal/discount/tax/total
-- Simpan sebagai Draft atau langsung Sent
+**Tabel baru `quotation_activity_log`**
+- `id`, `quotation_id` (FK cascade), `user_id`, `user_name` (snapshot)
+- `action` enum: `created`, `updated`, `status_changed`, `exported`, `deleted`
+- `from_value`, `to_value` (text, mis. status lama→baru; format export "pdf")
+- `details` (jsonb, optional metadata)
+- `created_at`
 
-**Dialog `src/components/quotations/QuotationStatusDialog.tsx`** — update status + tanggal respons
+**Trigger auto-log** pada `quotations`:
+- INSERT → action=`created`
+- UPDATE status → action=`status_changed` (from_value=old, to_value=new)
+- DELETE → action=`deleted`
 
-**Export** — `src/lib/quotationExport.ts`:
-- **PDF** via `jsPDF` + `autoTable` (kop surat KEMIKA, nomor, tanggal, customer, PIC, tabel item, total, T&C, tanda tangan sales)
-- **XLSX** via `xlsx` (satu sheet ringkas + tabel item)
-- **DOCX** via `docx` package (install `bun add docx`)
+**Manual log dari client** untuk export (tidak bisa via trigger):
+- Setelah export sukses di `MyQuotations.tsx` → insert row `exported` dengan `to_value` = format
 
-**Integrasi Deal Detail** — `src/components/pipeline/DealDetailDialog.tsx`:
-- Tombol "Generate Quotation" → buka `QuotationFormDialog` dengan mode "Dari Deal" pre-selected
+**RLS**: SELECT sama dengan RLS quotation (owner + supervisor + admin/staff); INSERT authenticated (dengan `user_id = auth.uid()`).
 
-**Sidebar `src/components/AppSidebar.tsx`**:
-- Tambah item `My Quotations` di grup My Performance
-- Tambah item `Quotations` di grup Reports (admin only, list all)
+**UI baru** — `src/components/quotations/QuotationHistoryDialog.tsx`
+- Timeline vertikal (icon + user + action + waktu relatif "2 jam yang lalu")
+- Warna per action: created (biru), status_changed (amber), exported (emerald), deleted (rose)
+- Akses via menu "⋮ → Lihat Histori" di baris tabel
 
-**Route** — `/my-performance/quotations` dan `/reports/quotations` (reuse komponen, mode all-visible untuk admin)
-
-### Formula & Aturan
-- `line_total = qty * price_per_unit * (1 - discount_percent/100)`
-- `subtotal = Σ line_total`
-- `discount_amount = subtotal * discount_percent / 100`
-- `tax_amount = (subtotal - discount_amount) * tax_percent / 100`
-- `total_amount = subtotal - discount_amount + tax_amount`
-- Auto-mark `expired` via edge function cron harian (opsional; awalnya cek di UI: `valid_until < today && status = 'sent'`)
-
-### Info Lokasi Simpan
-Toast setelah export menampilkan: "File `QTN-...pdf` tersimpan di folder Downloads browser Anda."
-
-### Bahasa & Locale
-Semua label Bahasa Indonesia. Currency IDR format ID locale. Tanggal `dd MMM yyyy`.
+## Struktur file
+- **Migration**: `supabase/migrations/..._quotation_template_and_audit.sql`
+- **Baru**: `src/components/admin/QuotationTemplateEditor.tsx`, `src/components/quotations/QuotationHistoryDialog.tsx`, `src/hooks/useQuotationTemplate.ts`
+- **Edit**: `src/lib/quotationExport.ts` (terima template), `src/pages/MyQuotations.tsx` (chip filter + histori menu + log export), `src/pages/AdminPanel.tsx` (tab template)
