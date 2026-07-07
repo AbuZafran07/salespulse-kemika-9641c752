@@ -249,7 +249,6 @@ export function AppSidebar() {
 
                 {/* Reports — collapsible */}
                 <SidebarMenuItem>
-                  <Collapsible defaultOpen={isReportActive}>
                   <Collapsible defaultOpen={isReportActiveExt}>
                     <CollapsibleTrigger className={`flex items-center w-full gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent/50 text-sidebar-foreground ${isReportActiveExt ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium' : ''}`}>
                       <FileText className="h-4 w-4 shrink-0" />
