@@ -6,12 +6,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { FileText, Plus, MoreVertical, Download, Trash2, Loader2, FileSpreadsheet, FileType2, Send, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { FileText, Plus, MoreVertical, Trash2, Loader2, FileSpreadsheet, FileType2, Send, CheckCircle2, XCircle, Clock, History, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { QuotationFormDialog } from '@/components/quotations/QuotationFormDialog';
-import { exportQuotationPDF, exportQuotationXLSX, exportQuotationDOCX, type QuotationExportData } from '@/lib/quotationExport';
+import { QuotationHistoryDialog } from '@/components/quotations/QuotationHistoryDialog';
+import { exportQuotationPDFWithTemplate, exportQuotationXLSXWithTemplate, exportQuotationDOCXWithTemplate, type QuotationExportData } from '@/lib/quotationExport';
+import { fetchQuotationTemplate } from '@/hooks/useQuotationTemplate';
 
 interface QRow {
   id: string;
@@ -45,6 +47,8 @@ export default function MyQuotations({ adminView = false }: Props) {
   const [rows, setRows] = useState<QRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<QRow | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [monthFilter, setMonthFilter] = useState<string>('all');
@@ -175,15 +179,50 @@ export default function MyQuotations({ adminView = false }: Props) {
   const handleExport = async (row: QRow, format: 'pdf' | 'xlsx' | 'docx') => {
     const data = await buildExportData(row);
     if (!data) { toast({ title: 'Gagal load data', variant: 'destructive' }); return; }
+    const tpl = await fetchQuotationTemplate();
     let filename = '';
-    if (format === 'pdf') filename = exportQuotationPDF(data);
-    else if (format === 'xlsx') filename = exportQuotationXLSX(data);
-    else filename = await exportQuotationDOCX(data);
+    if (format === 'pdf') filename = exportQuotationPDFWithTemplate(data, tpl);
+    else if (format === 'xlsx') filename = exportQuotationXLSXWithTemplate(data, tpl);
+    else filename = await exportQuotationDOCXWithTemplate(data, tpl);
+
+    // Log export activity
+    let userName = 'User';
+    if (user?.id) {
+      const { data: prof } = await supabase.from('profiles').select('full_name').eq('user_id', user.id).maybeSingle();
+      userName = prof?.full_name || user.email || 'User';
+    }
+    await (supabase as any).from('quotation_activity_log').insert({
+      quotation_id: row.id,
+      quotation_number: row.quotation_number,
+      user_id: user?.id,
+      user_name: userName,
+      action: 'exported',
+      to_value: format,
+      details: { filename },
+    });
+
     toast({
       title: 'Export berhasil',
       description: `File ${filename} tersimpan di folder Downloads browser Anda.`,
     });
   };
+
+  const openHistory = (row: QRow) => {
+    setHistoryTarget(row);
+    setHistoryOpen(true);
+  };
+
+  const clearFilters = () => {
+    setSearch(''); setStatusFilter('all'); setMonthFilter('all'); setYearFilter('all');
+  };
+
+  const statusCounts = useMemo(() => {
+    const c: Record<string, number> = { all: rows.length, draft: 0, sent: 0, accepted: 0, rejected: 0, expired: 0 };
+    rows.forEach(r => { c[r.status] = (c[r.status] || 0) + 1; });
+    return c;
+  }, [rows]);
+
+  const hasActiveFilter = search !== '' || statusFilter !== 'all' || monthFilter !== 'all' || yearFilter !== 'all';
 
   const MONTH_LABELS = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 
@@ -230,9 +269,40 @@ export default function MyQuotations({ adminView = false }: Props) {
       {/* Filters */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Filter</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm">Filter & Pencarian</CardTitle>
+            {hasActiveFilter && (
+              <Button variant="ghost" size="sm" onClick={clearFilters} className="h-7 gap-1 text-xs">
+                <X className="h-3 w-3" /> Bersihkan
+              </Button>
+            )}
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {/* Status quick chips */}
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              variant={statusFilter === 'all' ? 'default' : 'outline'}
+              onClick={() => setStatusFilter('all')}
+              className="h-7 text-xs gap-1.5"
+            >
+              Semua <Badge variant="secondary" className="h-4 px-1 text-[10px]">{statusCounts.all}</Badge>
+            </Button>
+            {Object.entries(STATUS_META).map(([k, v]) => (
+              <Button
+                key={k}
+                size="sm"
+                variant={statusFilter === k ? 'default' : 'outline'}
+                onClick={() => setStatusFilter(k)}
+                className="h-7 text-xs gap-1.5"
+              >
+                <v.icon className="h-3 w-3" /> {v.label}
+                <Badge variant="secondary" className="h-4 px-1 text-[10px]">{statusCounts[k] || 0}</Badge>
+              </Button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <Input placeholder="Cari nomor, customer, judul..." value={search} onChange={e => setSearch(e.target.value)} className="h-9" />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -257,6 +327,9 @@ export default function MyQuotations({ adminView = false }: Props) {
               </SelectContent>
             </Select>
           </div>
+          <p className="text-[11px] text-muted-foreground">
+            Menampilkan <span className="font-semibold text-foreground">{filtered.length}</span> dari {rows.length} quotation
+          </p>
         </CardContent>
       </Card>
 
@@ -323,6 +396,10 @@ export default function MyQuotations({ adminView = false }: Props) {
                               <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500" /> Excel (.xlsx)
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => openHistory(row)} className="text-xs gap-2">
+                              <History className="h-3.5 w-3.5 text-indigo-500" /> Lihat Histori
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
                             <DropdownMenuLabel className="text-xs">Update Status</DropdownMenuLabel>
                             {row.status === 'draft' && <DropdownMenuItem className="text-xs" onClick={() => handleUpdateStatus(row, 'sent')}>Tandai Terkirim</DropdownMenuItem>}
                             {(row.status === 'sent' || row.status === 'expired') && <>
@@ -352,6 +429,12 @@ export default function MyQuotations({ adminView = false }: Props) {
       </p>
 
       <QuotationFormDialog open={formOpen} onOpenChange={setFormOpen} onSaved={fetchRows} />
+      <QuotationHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        quotationId={historyTarget?.id || null}
+        quotationNumber={historyTarget?.quotation_number}
+      />
     </div>
   );
 }

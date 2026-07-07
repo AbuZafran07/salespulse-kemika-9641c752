@@ -2,6 +2,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, HeadingLevel, AlignmentType, WidthType, BorderStyle } from 'docx';
+import type { QuotationTemplate } from '@/hooks/useQuotationTemplate';
+import { DEFAULT_TEMPLATE } from '@/hooks/useQuotationTemplate';
 
 export interface QuotationExportItem {
   no: number;
@@ -46,15 +48,29 @@ const fmtDate = (s?: string | null) => {
 };
 
 export function exportQuotationPDF(q: QuotationExportData): string {
+  return exportQuotationPDFWithTemplate(q, DEFAULT_TEMPLATE);
+}
+
+export function exportQuotationPDFWithTemplate(q: QuotationExportData, tpl: QuotationTemplate): string {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 40;
 
   // Kop surat
   doc.setFontSize(16).setFont('helvetica', 'bold');
-  doc.text('KEMIKA', margin, 50);
+  doc.text(tpl.company_name || 'KEMIKA', margin, 50);
   doc.setFontSize(9).setFont('helvetica', 'normal');
-  doc.text('Sales Performance & Quotation System', margin, 66);
+  let hy = 62;
+  if (tpl.company_address) {
+    const lines = doc.splitTextToSize(tpl.company_address, 280);
+    doc.text(lines, margin, hy);
+    hy += lines.length * 11;
+  }
+  const contactBits: string[] = [];
+  if (tpl.company_phone) contactBits.push(`Telp: ${tpl.company_phone}`);
+  if (tpl.company_email) contactBits.push(tpl.company_email);
+  if (tpl.company_website) contactBits.push(tpl.company_website);
+  if (contactBits.length) { doc.text(contactBits.join(' • '), margin, hy); hy += 11; }
 
   // Title & nomor
   doc.setFontSize(14).setFont('helvetica', 'bold');
@@ -64,11 +80,12 @@ export function exportQuotationPDF(q: QuotationExportData): string {
   doc.text(`Tanggal: ${fmtDate(q.quotation_date)}`, pageWidth - margin, 80, { align: 'right' });
   if (q.valid_until) doc.text(`Berlaku s/d: ${fmtDate(q.valid_until)}`, pageWidth - margin, 94, { align: 'right' });
 
+  const headerBottom = Math.max(hy + 4, 108);
   doc.setLineWidth(0.8);
-  doc.line(margin, 108, pageWidth - margin, 108);
+  doc.line(margin, headerBottom, pageWidth - margin, headerBottom);
 
   // Customer block
-  let y = 128;
+  let y = headerBottom + 20;
   doc.setFontSize(9).setFont('helvetica', 'bold');
   doc.text('Kepada Yth,', margin, y);
   y += 14;
@@ -133,11 +150,19 @@ export function exportQuotationPDF(q: QuotationExportData): string {
     const lines = doc.splitTextToSize(q.notes, pageWidth - margin * 2);
     doc.text(lines, margin, ty); ty += lines.length * 11 + 8;
   }
-  if (q.terms_conditions) {
+  const tc = q.terms_conditions || tpl.default_terms_conditions;
+  if (tc) {
     doc.setFont('helvetica', 'bold');
     doc.text('Syarat & Ketentuan:', margin, ty); ty += 12;
     doc.setFont('helvetica', 'normal');
-    const lines = doc.splitTextToSize(q.terms_conditions, pageWidth - margin * 2);
+    const lines = doc.splitTextToSize(tc, pageWidth - margin * 2);
+    doc.text(lines, margin, ty); ty += lines.length * 11 + 8;
+  }
+  if (tpl.bank_info) {
+    doc.setFont('helvetica', 'bold');
+    doc.text('Informasi Pembayaran:', margin, ty); ty += 12;
+    doc.setFont('helvetica', 'normal');
+    const lines = doc.splitTextToSize(tpl.bank_info, pageWidth - margin * 2);
     doc.text(lines, margin, ty); ty += lines.length * 11 + 8;
   }
 
@@ -148,9 +173,17 @@ export function exportQuotationPDF(q: QuotationExportData): string {
   doc.text('Hormat kami,', rightX - 150, ty);
   ty += 60;
   doc.setFont('helvetica', 'bold');
-  doc.text(q.sales_name, rightX - 150, ty);
+  doc.text(tpl.signature_name || q.sales_name, rightX - 150, ty);
   doc.setFont('helvetica', 'normal').setFontSize(8);
-  doc.text('Sales Representative', rightX - 150, ty + 12);
+  doc.text(tpl.signature_title || 'Sales Representative', rightX - 150, ty + 12);
+
+  // Footer
+  if (tpl.footer_text) {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    doc.setFont('helvetica', 'italic').setFontSize(8).setTextColor(120);
+    doc.text(tpl.footer_text, pageWidth / 2, pageHeight - 24, { align: 'center' });
+    doc.setTextColor(0);
+  }
 
   const filename = `${q.quotation_number.replace(/[/]/g, '-')}.pdf`;
   doc.save(filename);
@@ -158,8 +191,16 @@ export function exportQuotationPDF(q: QuotationExportData): string {
 }
 
 export function exportQuotationXLSX(q: QuotationExportData): string {
+  return exportQuotationXLSXWithTemplate(q, DEFAULT_TEMPLATE);
+}
+
+export function exportQuotationXLSXWithTemplate(q: QuotationExportData, tpl: QuotationTemplate): string {
   const wb = XLSX.utils.book_new();
   const header = [
+    [tpl.company_name || 'KEMIKA'],
+    [tpl.company_address || ''],
+    [[tpl.company_phone, tpl.company_email, tpl.company_website].filter(Boolean).join(' • ')],
+    [],
     ['SURAT PENAWARAN'],
     ['No', q.quotation_number],
     ['Tanggal', fmtDate(q.quotation_date)],
@@ -178,6 +219,9 @@ export function exportQuotationXLSX(q: QuotationExportData): string {
     ['', '', '', '', '', '', `Diskon (${q.discount_percent}%)`, q.discount_amount],
     ['', '', '', '', '', '', `PPN (${q.tax_percent}%)`, q.tax_amount],
     ['', '', '', '', '', '', 'TOTAL', q.total_amount],
+    [],
+    ...(tpl.bank_info ? [['Informasi Pembayaran:'], [tpl.bank_info]] : []),
+    ...(tpl.footer_text ? [[], [tpl.footer_text]] : []),
   ];
   const ws = XLSX.utils.aoa_to_sheet(header);
   ws['!cols'] = [{ wch: 6 }, { wch: 30 }, { wch: 20 }, { wch: 8 }, { wch: 8 }, { wch: 14 }, { wch: 10 }, { wch: 16 }];
@@ -199,6 +243,10 @@ function docxCell(text: string, opts: { bold?: boolean; align?: any; width?: num
 }
 
 export async function exportQuotationDOCX(q: QuotationExportData): Promise<string> {
+  return exportQuotationDOCXWithTemplate(q, DEFAULT_TEMPLATE);
+}
+
+export async function exportQuotationDOCXWithTemplate(q: QuotationExportData, tpl: QuotationTemplate): Promise<string> {
   const border = { style: BorderStyle.SINGLE, size: 4, color: 'CCCCCC' };
   const itemsTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -234,8 +282,11 @@ export async function exportQuotationDOCX(q: QuotationExportData): Promise<strin
   const doc = new Document({
     sections: [{
       children: [
-        new Paragraph({ children: [new TextRun({ text: 'KEMIKA', bold: true, size: 32 })] }),
-        new Paragraph({ children: [new TextRun({ text: 'Sales Performance & Quotation System', size: 18 })] }),
+        new Paragraph({ children: [new TextRun({ text: tpl.company_name || 'KEMIKA', bold: true, size: 32 })] }),
+        ...(tpl.company_address ? [new Paragraph({ children: [new TextRun({ text: tpl.company_address, size: 18 })] })] : []),
+        ...([tpl.company_phone, tpl.company_email, tpl.company_website].filter(Boolean).length
+          ? [new Paragraph({ children: [new TextRun({ text: [tpl.company_phone, tpl.company_email, tpl.company_website].filter(Boolean).join(' • '), size: 18 })] })]
+          : []),
         new Paragraph({ text: '' }),
         new Paragraph({
           alignment: AlignmentType.CENTER,
@@ -264,9 +315,14 @@ export async function exportQuotationDOCX(q: QuotationExportData): Promise<strin
           new Paragraph({ children: [new TextRun({ text: 'Catatan:', bold: true, size: 20 })] }),
           new Paragraph({ children: [new TextRun({ text: q.notes, size: 18 })] }),
         ] : []),
-        ...(q.terms_conditions ? [
+        ...((q.terms_conditions || tpl.default_terms_conditions) ? [
           new Paragraph({ children: [new TextRun({ text: 'Syarat & Ketentuan:', bold: true, size: 20 })] }),
-          new Paragraph({ children: [new TextRun({ text: q.terms_conditions, size: 18 })] }),
+          new Paragraph({ children: [new TextRun({ text: (q.terms_conditions || tpl.default_terms_conditions)!, size: 18 })] }),
+        ] : []),
+        ...(tpl.bank_info ? [
+          new Paragraph({ text: '' }),
+          new Paragraph({ children: [new TextRun({ text: 'Informasi Pembayaran:', bold: true, size: 20 })] }),
+          new Paragraph({ children: [new TextRun({ text: tpl.bank_info, size: 18 })] }),
         ] : []),
         new Paragraph({ text: '' }),
         new Paragraph({ text: '' }),
@@ -274,8 +330,9 @@ export async function exportQuotationDOCX(q: QuotationExportData): Promise<strin
         new Paragraph({ text: '' }),
         new Paragraph({ text: '' }),
         new Paragraph({ text: '' }),
-        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: q.sales_name, bold: true, size: 22 })] }),
-        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Sales Representative', size: 16 })] }),
+        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: tpl.signature_name || q.sales_name, bold: true, size: 22 })] }),
+        new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: tpl.signature_title || 'Sales Representative', size: 16 })] }),
+        ...(tpl.footer_text ? [new Paragraph({ text: '' }), new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: tpl.footer_text, italics: true, size: 16, color: '888888' })] })] : []),
       ],
     }],
   });
