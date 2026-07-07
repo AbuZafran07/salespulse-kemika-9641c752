@@ -1207,6 +1207,53 @@ export type Database = {
           },
         ]
       }
+      quotation_activity_log: {
+        Row: {
+          action: Database["public"]["Enums"]["quotation_action"]
+          created_at: string
+          details: Json | null
+          from_value: string | null
+          id: string
+          quotation_id: string
+          quotation_number: string | null
+          to_value: string | null
+          user_id: string | null
+          user_name: string | null
+        }
+        Insert: {
+          action: Database["public"]["Enums"]["quotation_action"]
+          created_at?: string
+          details?: Json | null
+          from_value?: string | null
+          id?: string
+          quotation_id: string
+          quotation_number?: string | null
+          to_value?: string | null
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Update: {
+          action?: Database["public"]["Enums"]["quotation_action"]
+          created_at?: string
+          details?: Json | null
+          from_value?: string | null
+          id?: string
+          quotation_id?: string
+          quotation_number?: string | null
+          to_value?: string | null
+          user_id?: string | null
+          user_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotation_activity_log_quotation_id_fkey"
+            columns: ["quotation_id"]
+            isOneToOne: false
+            referencedRelation: "quotations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quotation_items: {
         Row: {
           category: string | null
@@ -1266,6 +1313,66 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      quotation_templates: {
+        Row: {
+          bank_info: string | null
+          company_address: string | null
+          company_email: string | null
+          company_name: string
+          company_phone: string | null
+          company_website: string | null
+          created_at: string
+          default_tax_percent: number
+          default_terms_conditions: string | null
+          default_validity_days: number
+          footer_text: string | null
+          id: string
+          logo_url: string | null
+          number_format: string
+          signature_name: string | null
+          signature_title: string | null
+          updated_at: string
+        }
+        Insert: {
+          bank_info?: string | null
+          company_address?: string | null
+          company_email?: string | null
+          company_name?: string
+          company_phone?: string | null
+          company_website?: string | null
+          created_at?: string
+          default_tax_percent?: number
+          default_terms_conditions?: string | null
+          default_validity_days?: number
+          footer_text?: string | null
+          id?: string
+          logo_url?: string | null
+          number_format?: string
+          signature_name?: string | null
+          signature_title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          bank_info?: string | null
+          company_address?: string | null
+          company_email?: string | null
+          company_name?: string
+          company_phone?: string | null
+          company_website?: string | null
+          created_at?: string
+          default_tax_percent?: number
+          default_terms_conditions?: string | null
+          default_validity_days?: number
+          footer_text?: string | null
+          id?: string
+          logo_url?: string | null
+          number_format?: string
+          signature_name?: string | null
+          signature_title?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       quotations: {
         Row: {
@@ -1782,6 +1889,12 @@ export type Database = {
         | "commissioner"
         | "manager"
         | "staff_operational"
+      quotation_action:
+        | "created"
+        | "updated"
+        | "status_changed"
+        | "exported"
+        | "deleted"
       quotation_status: "draft" | "sent" | "accepted" | "rejected" | "expired"
       system_role: "super_admin" | "admin" | "staff" | "viewer"
     }
@@ -1957,6 +2070,13 @@ export const Constants = {
         "commissioner",
         "manager",
         "staff_operational",
+      ],
+      quotation_action: [
+        "created",
+        "updated",
+        "status_changed",
+        "exported",
+        "deleted",
       ],
       quotation_status: ["draft", "sent", "accepted", "rejected", "expired"],
       system_role: ["super_admin", "admin", "staff", "viewer"],
