@@ -29,3 +29,7 @@ verify_jwt = true
 # AP/AR Nexus Integration: skip JWT verification, autentikasi via X-APAR-API-Key header
 [functions.apar-invoice-event]
 verify_jwt = false
+
+# KEMI export: publik, autentikasi via x-kemi-secret header
+[functions.kemi-export]
+verify_jwt = false
