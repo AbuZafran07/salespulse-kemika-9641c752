@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "sdk_version": "3.0.4",
+  "path": "/functions/v1/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://ggzttrxpkbpjbymrzpsg.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "sales-pulse",
+      "version": "0.1.0",
+      "title": "Sales Pulse"
+    },
+    "tools": [
+      {
+        "name": "list_deals",
+        "title": "List deals",
+        "description": "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, or search text.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "description": "Stage, e.g. prospect, quotation, negotiation, po_secured, invoice_issued, lost."
+            },
+            "segment": {
+              "type": "string",
+              "enum": [
+                "B2G",
+                "B2B",
+                "B2C"
+              ]
+            },
+            "search": {
+              "type": "string",
+              "description": "Matches deal name or REF number."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_accounts",
+        "title": "List customers",
+        "description": "List customer accounts visible to the signed-in user, optionally filtered by search text or segment.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "description": "Matches customer name or customer ID."
+            },
+            "segment": {
+              "type": "string",
+              "enum": [
+                "B2G",
+                "B2B",
+                "B2C"
+              ]
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "sales_summary",
+        "title": "Sales summary",
+        "description": "Summarize invoiced net sales and gross profit per segment for a year, limited to data the signed-in user can see.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "year": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Calendar year, e.g. 2026."
+            }
+          },
+          "required": [
+            "year"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
