@@ -118,6 +118,132 @@
           "$schema": "http://json-schema.org/draft-07/schema#"
         },
         "outputSchema": null
+      },
+      {
+        "name": "list_sales_targets",
+        "title": "List sales targets",
+        "description": "List monthly revenue and margin targets per sales person and segment for a year (IDR), limited to data the signed-in user can see.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "year": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Calendar year, e.g. 2026."
+            },
+            "month": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "Month number 1-12."
+            },
+            "segment": {
+              "type": "string",
+              "enum": [
+                "B2G",
+                "B2B",
+                "B2C"
+              ]
+            }
+          },
+          "required": [
+            "year"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "sales_by_month",
+        "title": "Sales by month",
+        "description": "Invoiced net sales, gross profit and invoice count grouped by issue month and segment for a year (IDR), limited to data the signed-in user can see.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "year": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Calendar year, e.g. 2026."
+            },
+            "segment": {
+              "type": "string",
+              "enum": [
+                "B2G",
+                "B2B",
+                "B2C"
+              ]
+            }
+          },
+          "required": [
+            "year"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "sales_vs_target",
+        "title": "Sales vs target",
+        "description": "Compare actual invoiced net sales and gross profit with revenue and margin targets for a period, grouped by segment or sales person, with achievement % (IDR). Limited to data the signed-in user can see.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "year": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Calendar year, e.g. 2026."
+            },
+            "month_from": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 1,
+              "description": "First month (1-12)."
+            },
+            "month_to": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 12,
+              "description": "Last month (1-12)."
+            },
+            "group_by": {
+              "type": "string",
+              "enum": [
+                "segment",
+                "sales"
+              ],
+              "description": "Group results by segment or by sales person."
+            }
+          },
+          "required": [
+            "year",
+            "group_by"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
       }
     ]
   }
