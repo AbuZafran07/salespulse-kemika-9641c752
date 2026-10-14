@@ -2,6 +2,9 @@ import { auth, defineMcp } from "@lovable.dev/mcp-js";
 import listDeals from "./tools/list-deals";
 import listAccounts from "./tools/list-accounts";
 import salesSummary from "./tools/sales-summary";
+import listSalesTargets from "./tools/list-sales-targets";
+import salesByMonth from "./tools/sales-by-month";
+import salesVsTarget from "./tools/sales-vs-target";
 
 const projectRef = import.meta.env.VITE_SUPABASE_PROJECT_ID ?? "project-ref-unset";
 
