@@ -147,12 +147,13 @@ async function fetchAll(build, pageSize = 1e3, maxPages = 20) {
   return { data: out, error: null };
 }
 var monthKey = (year, month) => `${year}-${String(month).padStart(2, "0")}`;
+var nextMonthStart = (year, month) => month >= 12 ? `${year + 1}-01-01` : `${monthKey(year, month + 1)}-01`;
 
 // src/lib/mcp/tools/list-sales-targets.ts
 var list_sales_targets_default = defineTool4({
   name: "list_sales_targets",
   title: "List sales targets",
-  description: "List monthly revenue and margin targets per sales person and segment for a year (IDR), limited to data the signed-in user can see.",
+  description: "List monthly targets per sales person and segment for a year: revenue_target in IDR and margin_target as a percentage (e.g. 17 = 17%), limited to data the signed-in user can see.",
   inputSchema: {
     year: z4.number().int().min(2e3).max(2100).describe("Calendar year, e.g. 2026."),
     month: z4.number().int().min(1).max(12).optional().describe("Month number 1-12."),
@@ -184,7 +185,7 @@ var list_sales_targets_default = defineTool4({
       revenue_target: Number(r.revenue_target ?? 0),
       margin_target: Number(r.margin_target ?? 0)
     }));
-    return { content: [{ type: "text", text: JSON.stringify({ year, currency: "IDR", count: rows.length, targets: rows }) }] };
+    return { content: [{ type: "text", text: JSON.stringify({ year, currency: "IDR", units: { revenue_target: "IDR", margin_target: "percent" }, count: rows.length, targets: rows }) }] };
   }
 });
 
@@ -204,7 +205,7 @@ var sales_by_month_default = defineTool5({
     if (!ctx.isAuthenticated()) return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     const supabase = supabaseForUser(ctx);
     const { data, error } = await fetchAll((from, to) => {
-      let q = supabase.from("invoices").select("segment,net_sales,gross_profit,issue_date").gte("issue_date", `${year}-01-01`).lte("issue_date", `${year}-12-31`).order("issue_date").range(from, to);
+      let q = supabase.from("invoices").select("segment,net_sales,gross_profit,issue_date").gte("issue_date", `${year}-01-01`).lt("issue_date", nextMonthStart(year, 12)).order("issue_date").range(from, to);
       if (segment) q = q.eq("segment", segment);
       return q;
     });
@@ -227,47 +228,68 @@ var sales_by_month_default = defineTool5({
 // src/lib/mcp/tools/sales-vs-target.ts
 import { defineTool as defineTool6 } from "npm:@lovable.dev/mcp-js@3.0.4";
 import { z as z6 } from "npm:zod@^3.25.76";
-var pct = (actual, target) => target > 0 ? Math.round(actual / target * 1e4) / 100 : null;
+var round2 = (n) => Math.round(n * 100) / 100;
+var pct = (actual, target) => target > 0 ? round2(actual / target * 100) : null;
 var sales_vs_target_default = defineTool6({
   name: "sales_vs_target",
   title: "Sales vs target",
-  description: "Compare actual invoiced net sales and gross profit with revenue and margin targets for a period, grouped by segment or sales person, with achievement % (IDR). Limited to data the signed-in user can see.",
+  description: "Compare actual revenue and gross profit with targets for a period, grouped by segment or sales person. basis 'deals' (default) uses won deals (PO Secured / Invoice Issued) by expected close date, like the dashboard; 'invoices' uses issued invoices. Returns revenue achievement % and margin % vs target margin % (IDR). Limited to data the signed-in user can see.",
   inputSchema: {
     year: z6.number().int().min(2e3).max(2100).describe("Calendar year, e.g. 2026."),
     month_from: z6.number().int().min(1).max(12).default(1).describe("First month (1-12)."),
     month_to: z6.number().int().min(1).max(12).default(12).describe("Last month (1-12)."),
-    group_by: z6.enum(["segment", "sales"]).describe("Group results by segment or by sales person.")
+    group_by: z6.enum(["segment", "sales"]).describe("Group results by segment or by sales person."),
+    basis: z6.enum(["deals", "invoices"]).default("deals").describe("'deals' = won deals by expected_close_date (dashboard definition); 'invoices' = invoices by issue_date.")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ year, month_from, month_to, group_by }, ctx) => {
+  handler: async ({ year, month_from, month_to, group_by, basis }, ctx) => {
     if (!ctx.isAuthenticated()) return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     if (month_from > month_to) return { content: [{ type: "text", text: "month_from must be <= month_to" }], isError: true };
     const supabase = supabaseForUser(ctx);
     const fromKey = monthKey(year, month_from);
     const toKey = monthKey(year, month_to);
     const startDate = `${fromKey}-01`;
-    const endDate = `${year}-${String(month_to).padStart(2, "0")}-31`;
-    const [inv, tgt] = await Promise.all([
-      fetchAll(
-        (from, to) => supabase.from("invoices").select("segment,sales_id,net_sales,gross_profit").gte("issue_date", startDate).lte("issue_date", endDate).order("issue_date").range(from, to)
-      ),
+    const endExclusive = nextMonthStart(year, month_to);
+    const actualsPromise = basis === "deals" ? fetchAll(
+      (from, to) => supabase.from("deals").select("segment,sales_id,value,expected_margin").in("stage", ["po_secured", "invoice_issued"]).gte("expected_close_date", startDate).lt("expected_close_date", endExclusive).order("expected_close_date").range(from, to)
+    ).then(({ data, error }) => ({
+      error,
+      data: data.map((d) => {
+        const value = Number(d.value ?? 0);
+        return { segment: d.segment, sales_id: d.sales_id, revenue: value, gross_profit: value * Number(d.expected_margin ?? 0) / 100 };
+      })
+    })) : fetchAll(
+      (from, to) => supabase.from("invoices").select("segment,sales_id,net_sales,gross_profit").gte("issue_date", startDate).lt("issue_date", endExclusive).order("issue_date").range(from, to)
+    ).then(({ data, error }) => ({
+      error,
+      data: data.map((r) => ({
+        segment: r.segment,
+        sales_id: r.sales_id,
+        revenue: Number(r.net_sales ?? 0),
+        gross_profit: Number(r.gross_profit ?? 0)
+      }))
+    }));
+    const [act, tgt] = await Promise.all([
+      actualsPromise,
       fetchAll(
         (from, to) => supabase.from("targets").select("segment,user_id,revenue_target,margin_target").gte("month", fromKey).lte("month", toKey).order("month").range(from, to)
       )
     ]);
-    if (inv.error) return { content: [{ type: "text", text: inv.error }], isError: true };
+    if (act.error) return { content: [{ type: "text", text: act.error }], isError: true };
     if (tgt.error) return { content: [{ type: "text", text: tgt.error }], isError: true };
     const groups = {};
-    const get = (key) => groups[key] ??= { key, net_sales: 0, gross_profit: 0, revenue_target: 0, margin_target: 0 };
-    for (const r of inv.data) {
+    const get = (key) => groups[key] ??= { key, revenue: 0, gross_profit: 0, revenue_target: 0, margin_weighted: 0, margin_weight: 0 };
+    for (const r of act.data) {
       const g = get(group_by === "segment" ? String(r.segment ?? "Unknown") : r.sales_id);
-      g.net_sales += Number(r.net_sales ?? 0);
-      g.gross_profit += Number(r.gross_profit ?? 0);
+      g.revenue += r.revenue;
+      g.gross_profit += r.gross_profit;
     }
     for (const r of tgt.data) {
       const g = get(group_by === "segment" ? r.segment : r.user_id);
-      g.revenue_target += Number(r.revenue_target ?? 0);
-      g.margin_target += Number(r.margin_target ?? 0);
+      const rt = Number(r.revenue_target ?? 0);
+      g.revenue_target += rt;
+      g.margin_weighted += Number(r.margin_target ?? 0) * rt;
+      g.margin_weight += rt;
     }
     if (group_by === "sales") {
       const ids = Object.keys(groups);
@@ -277,17 +299,37 @@ var sales_vs_target_default = defineTool6({
         for (const p of profs ?? []) if (groups[p.user_id]) groups[p.user_id].name = p.full_name;
       }
     }
-    const rows = Object.values(groups).map((g) => ({
-      ...group_by === "segment" ? { segment: g.key } : { user_id: g.key, full_name: g.name ?? null },
-      net_sales: g.net_sales,
-      revenue_target: g.revenue_target,
-      revenue_achievement_pct: pct(g.net_sales, g.revenue_target),
-      gross_profit: g.gross_profit,
-      margin_target: g.margin_target,
-      margin_achievement_pct: pct(g.gross_profit, g.margin_target)
-    })).sort((a, b) => b.net_sales - a.net_sales);
+    const rows = Object.values(groups).map((g) => {
+      const actual_margin_pct = g.revenue > 0 ? round2(g.gross_profit / g.revenue * 100) : null;
+      const target_margin_pct = g.margin_weight > 0 ? round2(g.margin_weighted / g.margin_weight) : null;
+      return {
+        ...group_by === "segment" ? { segment: g.key } : { user_id: g.key, full_name: g.name ?? null },
+        revenue: round2(g.revenue),
+        revenue_target: g.revenue_target,
+        revenue_achievement_pct: pct(g.revenue, g.revenue_target),
+        gross_profit: round2(g.gross_profit),
+        actual_margin_pct,
+        target_margin_pct,
+        margin_gap_pts: actual_margin_pct !== null && target_margin_pct !== null ? round2(actual_margin_pct - target_margin_pct) : null
+      };
+    }).sort((a, b) => b.revenue - a.revenue);
     return {
-      content: [{ type: "text", text: JSON.stringify({ year, month_from, month_to, group_by, currency: "IDR", rows }) }]
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            year,
+            month_from,
+            month_to,
+            group_by,
+            basis,
+            period: { start: startDate, end_exclusive: endExclusive },
+            currency: "IDR",
+            units: { revenue: "IDR", gross_profit: "IDR", margin: "percent", margin_gap_pts: "percentage points" },
+            rows
+          })
+        }
+      ]
     };
   }
 });

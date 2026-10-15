@@ -15,3 +15,7 @@ export async function fetchAll<T>(
 }
 
 export const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, "0")}`;
+
+// First day of the month after (year, month), as YYYY-MM-DD. Use with `.lt()` for an exclusive period end.
+export const nextMonthStart = (year: number, month: number) =>
+  month >= 12 ? `${year + 1}-01-01` : `${monthKey(year, month + 1)}-01`;
