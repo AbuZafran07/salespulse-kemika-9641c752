@@ -13,7 +13,7 @@ export default defineMcp({
   title: "Sales Pulse",
   version: "0.1.0",
   instructions:
-    "Read-only tools for KEMIKA Sales Pulse. Use list_deals for pipeline deals, list_accounts for customers, sales_summary for yearly sales and gross profit per segment, list_sales_targets for monthly revenue/margin targets per sales person, sales_by_month for invoiced sales and gross profit per month and segment, and sales_vs_target for actual versus target grouped by segment or sales person (basis "deals" = won deals by expected close date, like the dashboard, or "invoices"), with revenue achievement % and margin % versus target margin %. Amounts are IDR; margin_target is a percentage. Results respect the signed-in user's access rights.",
+    "Read-only tools for KEMIKA Sales Pulse. Use list_deals for pipeline deals, list_accounts for customers, sales_summary for yearly sales and gross profit per segment, list_sales_targets for monthly revenue/margin targets per sales person, sales_by_month for invoiced sales and gross profit per month and segment, and sales_vs_target for actual versus target grouped by segment or sales person (basis 'deals' = won deals by expected close date, like the dashboard, or 'invoices'), with revenue achievement % and margin % versus target margin %. Amounts are IDR; margin_target is a percentage. Results respect the signed-in user's access rights.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated",

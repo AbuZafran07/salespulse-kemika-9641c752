@@ -122,7 +122,7 @@
       {
         "name": "list_sales_targets",
         "title": "List sales targets",
-        "description": "List monthly revenue and margin targets per sales person and segment for a year (IDR), limited to data the signed-in user can see.",
+        "description": "List monthly targets per sales person and segment for a year: revenue_target in IDR and margin_target as a percentage (e.g. 17 = 17%), limited to data the signed-in user can see.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -198,7 +198,7 @@
       {
         "name": "sales_vs_target",
         "title": "Sales vs target",
-        "description": "Compare actual invoiced net sales and gross profit with revenue and margin targets for a period, grouped by segment or sales person, with achievement % (IDR). Limited to data the signed-in user can see.",
+        "description": "Compare actual revenue and gross profit with targets for a period, grouped by segment or sales person. basis 'deals' (default) uses won deals (PO Secured / Invoice Issued) by expected close date, like the dashboard; 'invoices' uses issued invoices. Returns revenue achievement % and margin % vs target margin % (IDR). Limited to data the signed-in user can see.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -234,6 +234,15 @@
                 "sales"
               ],
               "description": "Group results by segment or by sales person."
+            },
+            "basis": {
+              "type": "string",
+              "enum": [
+                "deals",
+                "invoices"
+              ],
+              "default": "deals",
+              "description": "'deals' = won deals by expected_close_date (dashboard definition); 'invoices' = invoices by issue_date."
             }
           },
           "required": [
