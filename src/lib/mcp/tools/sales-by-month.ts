@@ -1,7 +1,7 @@
 import { defineTool } from "@lovable.dev/mcp-js";
 import { z } from "zod";
 import { supabaseForUser } from "../supabase";
-import { fetchAll } from "../fetch-all";
+import { fetchAll, nextMonthStart } from "../fetch-all";
 
 export default defineTool({
   name: "sales_by_month",
@@ -22,7 +22,7 @@ export default defineTool({
         .from("invoices")
         .select("segment,net_sales,gross_profit,issue_date")
         .gte("issue_date", `${year}-01-01`)
-        .lte("issue_date", `${year}-12-31`)
+        .lt("issue_date", nextMonthStart(year, 12))
         .order("issue_date")
         .range(from, to);
       if (segment) q = q.eq("segment", segment);
