@@ -5,7 +5,8 @@ import { supabaseForUser } from "../supabase";
 export default defineTool({
   name: "sales_summary",
   title: "Sales summary",
-  description: "Summarize invoiced net sales and gross profit per segment for a year, limited to data the signed-in user can see.",
+  description:
+    "Summarize INVOICED net sales and gross profit per segment for a year, by invoice issue_date. This is NOT the dashboard revenue definition — dashboard revenue is deals in po_secured + invoice_issued by expected_close_date; use sales_vs_target with basis 'deals' for that. Limited to data the signed-in user can see.",
   inputSchema: { year: z.number().int().min(2000).max(2100).describe("Calendar year, e.g. 2026.") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ year }, ctx) => {

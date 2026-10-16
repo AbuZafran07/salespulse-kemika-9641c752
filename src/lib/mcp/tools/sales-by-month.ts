@@ -6,7 +6,8 @@ import { fetchAll, nextMonthStart } from "../fetch-all";
 export default defineTool({
   name: "sales_by_month",
   title: "Sales by month",
-  description: "Invoiced net sales, gross profit and invoice count grouped by issue month and segment for a year (IDR), limited to data the signed-in user can see.",
+  description:
+    "INVOICED net sales, gross profit and invoice count grouped by invoice issue_date month and segment for a year (IDR). This is NOT the dashboard revenue definition — dashboard revenue is deals in po_secured + invoice_issued by expected_close_date; use sales_vs_target with basis 'deals' for that. Limited to data the signed-in user can see.",
   inputSchema: {
     year: z.number().int().min(2000).max(2100).describe("Calendar year, e.g. 2026."),
     segment: z.enum(["B2G", "B2B", "B2C"]).optional(),

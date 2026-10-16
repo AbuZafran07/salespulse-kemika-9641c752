@@ -7,7 +7,7 @@ export default defineTool({
   name: "list_deal_stage_changes",
   title: "List deal stage changes",
   description:
-    "Deal activity in a time window: stage changes from the audit log plus deals created in the window (change_type 'new'). Stage changes into po_secured are flagged 'won', into lost 'lost'. Dates are UTC timestamps; 'until' defaults to now. If the signed-in user is not allowed to read the audit log, an error explains that.",
+    "Deal activity in a time window: stage changes from the audit log plus deals created in the window (change_type 'new'). Stage changes into po_secured are flagged 'won', into lost 'lost'. For 'new' rows, to_stage is the stage at creation taken from the audit INSERT record; when no such record exists, the creation-time stage is unknown and the deal's present stage is reported as 'current_stage' instead. Dates are UTC timestamps; 'until' defaults to now. If the signed-in user is not allowed to read the audit log, an error explains that.",
   inputSchema: {
     since: z.string().describe("ISO date or timestamp; include changes at or after this moment (e.g. 2026-10-01)."),
     until: z.string().optional().describe("ISO date or timestamp; exclusive end. Defaults to now."),
@@ -109,20 +109,41 @@ export default defineTool({
         changed_by_name: r.changed_by ? names[r.changed_by] ?? null : null,
       };
     });
-    const createdRows = (created ?? []).map((d) => ({
-      change_type: "new",
-      deal_id: d.id,
-      reference_number: d.reference_number,
-      deal_name: d.name,
-      account_name: (d.accounts as { name?: string } | null)?.name ?? null,
-      segment: d.segment,
-      sales_name: names[d.sales_id] ?? null,
-      from_stage: null,
-      to_stage: d.stage,
-      value: Number(d.value ?? 0),
-      changed_at: d.created_at,
-      changed_by_name: null,
-    }));
+    // Initial stage for "new" rows: prefer the audit INSERT record; when the audit
+    // log has no INSERT for the deal, the creation-time stage is unknown, so report
+    // the deal's current stage under "current_stage" instead of a misleading to_stage.
+    const createdIds = (created ?? []).map((d) => d.id);
+    const initialStage: Record<string, string> = {};
+    if (createdIds.length) {
+      const { data: inserts } = await supabase
+        .from("audit_logs")
+        .select("record_id,new_data")
+        .eq("table_name", "deals")
+        .eq("action", "INSERT")
+        .in("record_id", createdIds);
+      for (const r of inserts ?? []) {
+        const s = (r.new_data as Record<string, unknown> | null)?.stage;
+        if (typeof s === "string") initialStage[r.record_id] = s;
+      }
+    }
+    const createdRows = (created ?? []).map((d) => {
+      const base = {
+        change_type: "new",
+        deal_id: d.id,
+        reference_number: d.reference_number,
+        deal_name: d.name,
+        account_name: (d.accounts as { name?: string } | null)?.name ?? null,
+        segment: d.segment,
+        sales_name: names[d.sales_id] ?? null,
+        from_stage: null,
+        value: Number(d.value ?? 0),
+        changed_at: d.created_at,
+        changed_by_name: null,
+      };
+      return initialStage[d.id]
+        ? { ...base, to_stage: initialStage[d.id] }
+        : { ...base, current_stage: d.stage };
+    });
     const rows = [...changes, ...createdRows].sort((a, b) => a.changed_at.localeCompare(b.changed_at));
     return {
       content: [
