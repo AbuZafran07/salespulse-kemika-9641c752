@@ -19,7 +19,7 @@
       {
         "name": "list_deals",
         "title": "List deals",
-        "description": "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, or search text.",
+        "description": "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, sales person, search text, expected close date range, or last update. Supports paging via offset and returns total_count.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -44,11 +44,34 @@
               "type": "string",
               "description": "Matches deal name or REF number."
             },
+            "sales_user_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by sales person (deals.sales_id)."
+            },
+            "close_date_from": {
+              "type": "string",
+              "description": "YYYY-MM-DD; expected_close_date on or after this date."
+            },
+            "close_date_to": {
+              "type": "string",
+              "description": "YYYY-MM-DD; expected_close_date before the day after this date (inclusive end)."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "ISO date or timestamp; updated_at on or after this moment."
+            },
             "limit": {
               "type": "integer",
               "minimum": 1,
               "maximum": 200,
               "default": 50
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "description": "Skip this many rows for paging."
             }
           },
           "additionalProperties": false,
@@ -248,6 +271,101 @@
           "required": [
             "year",
             "group_by"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_sales_people",
+        "title": "List sales people",
+        "description": "List sales people visible to the signed-in user: user_id, full_name, segment, is_active. No email or phone. By default only active people.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "include_inactive": {
+              "type": "boolean",
+              "default": false,
+              "description": "Also include inactive people."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_deal_stage_changes",
+        "title": "List deal stage changes",
+        "description": "Deal activity in a time window: stage changes from the audit log plus deals created in the window (change_type 'new'). Stage changes into po_secured are flagged 'won', into lost 'lost'. Dates are UTC timestamps; 'until' defaults to now. If the signed-in user is not allowed to read the audit log, an error explains that.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "since": {
+              "type": "string",
+              "description": "ISO date or timestamp; include changes at or after this moment (e.g. 2026-10-01)."
+            },
+            "until": {
+              "type": "string",
+              "description": "ISO date or timestamp; exclusive end. Defaults to now."
+            },
+            "sales_user_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by sales person (deals.sales_id)."
+            }
+          },
+          "required": [
+            "since"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_sales_activities",
+        "title": "List sales activities",
+        "description": "Sales activities (visits, calls, etc.) with activity_date in a date range, limited to what the signed-in user can see. Includes a per-sales-person summary: activity count by type, total cost, and overdue next actions (next_action_date before today, Asia/Jakarta). Evidence is returned as a boolean, never the URL.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "date_from": {
+              "type": "string",
+              "description": "YYYY-MM-DD; activity_date on or after this date."
+            },
+            "date_to": {
+              "type": "string",
+              "description": "YYYY-MM-DD; inclusive end. Defaults to date_from."
+            },
+            "sales_user_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filter by sales person."
+            },
+            "type": {
+              "type": "string",
+              "description": "Activity type, e.g. visit, call."
+            }
+          },
+          "required": [
+            "date_from"
           ],
           "additionalProperties": false,
           "$schema": "http://json-schema.org/draft-07/schema#"

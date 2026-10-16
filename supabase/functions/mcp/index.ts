@@ -56,26 +56,57 @@ function supabaseForUser(ctx) {
 }
 
 // src/lib/mcp/tools/list-deals.ts
+var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,days_in_stage,lost_reason,accounts(name)";
 var list_deals_default = defineTool({
   name: "list_deals",
   title: "List deals",
-  description: "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, or search text.",
+  description: "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, sales person, search text, expected close date range, or last update. Supports paging via offset and returns total_count.",
   inputSchema: {
     stage: z.string().optional().describe("Stage, e.g. prospect, quotation, negotiation, po_secured, invoice_issued, lost."),
     segment: z.enum(["B2G", "B2B", "B2C"]).optional(),
     search: z.string().optional().describe("Matches deal name or REF number."),
-    limit: z.number().int().min(1).max(200).default(50)
+    sales_user_id: z.string().uuid().optional().describe("Filter by sales person (deals.sales_id)."),
+    close_date_from: z.string().optional().describe("YYYY-MM-DD; expected_close_date on or after this date."),
+    close_date_to: z.string().optional().describe("YYYY-MM-DD; expected_close_date before the day after this date (inclusive end)."),
+    updated_since: z.string().optional().describe("ISO date or timestamp; updated_at on or after this moment."),
+    limit: z.number().int().min(1).max(200).default(50),
+    offset: z.number().int().min(0).default(0).describe("Skip this many rows for paging.")
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: async ({ stage, segment, search, limit }, ctx) => {
+  handler: async ({ stage, segment, search, sales_user_id, close_date_from, close_date_to, updated_since, limit, offset }, ctx) => {
     if (!ctx.isAuthenticated()) return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
-    let q = supabaseForUser(ctx).from("deals").select("id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,accounts(name)").order("expected_close_date", { ascending: true }).limit(limit);
+    const supabase = supabaseForUser(ctx);
+    let q = supabase.from("deals").select(DEAL_COLUMNS, { count: "exact" }).order("expected_close_date", { ascending: true }).range(offset, offset + limit - 1);
     if (stage) q = q.eq("stage", stage);
     if (segment) q = q.eq("segment", segment);
+    if (sales_user_id) q = q.eq("sales_id", sales_user_id);
+    if (close_date_from) q = q.gte("expected_close_date", close_date_from);
+    if (close_date_to) {
+      const d = /* @__PURE__ */ new Date(`${close_date_to}T00:00:00Z`);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCDate(d.getUTCDate() + 1);
+        q = q.lt("expected_close_date", d.toISOString().slice(0, 10));
+      } else {
+        q = q.lte("expected_close_date", close_date_to);
+      }
+    }
+    if (updated_since) q = q.gte("updated_at", updated_since);
     if (search) q = q.or(`name.ilike.%${search.replace(/[,()]/g, " ")}%,reference_number.ilike.%${search.replace(/[,()]/g, " ")}%`);
-    const { data, error } = await q;
+    const { data, error, count } = await q;
     if (error) return { content: [{ type: "text", text: error.message }], isError: true };
-    return { content: [{ type: "text", text: JSON.stringify(data) }] };
+    const ids = [...new Set((data ?? []).map((d) => d.sales_id).filter(Boolean))];
+    const names = {};
+    if (ids.length) {
+      const { data: profs } = await supabase.from("profiles").select("user_id,full_name").in("user_id", ids);
+      for (const p of profs ?? []) names[p.user_id] = p.full_name;
+    }
+    const rows = (data ?? []).map((d) => ({
+      ...d,
+      sales_name: d.sales_id ? names[d.sales_id] ?? null : null
+    }));
+    return {
+      content: [{ type: "text", text: JSON.stringify({ total_count: count ?? rows.length, count: rows.length, offset, limit, deals: rows }) }]
+    };
   }
 });
 
@@ -334,18 +365,236 @@ var sales_vs_target_default = defineTool6({
   }
 });
 
+// src/lib/mcp/tools/list-sales-people.ts
+import { defineTool as defineTool7 } from "npm:@lovable.dev/mcp-js@3.0.4";
+import { z as z7 } from "npm:zod@^3.25.76";
+var list_sales_people_default = defineTool7({
+  name: "list_sales_people",
+  title: "List sales people",
+  description: "List sales people visible to the signed-in user: user_id, full_name, segment, is_active. No email or phone. By default only active people.",
+  inputSchema: {
+    include_inactive: z7.boolean().default(false).describe("Also include inactive people.")
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  handler: async ({ include_inactive }, ctx) => {
+    if (!ctx.isAuthenticated()) return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
+    const supabase = supabaseForUser(ctx);
+    let q = supabase.from("profiles").select("user_id,full_name,segment,is_active").order("full_name");
+    if (!include_inactive) q = q.eq("is_active", true);
+    const { data, error } = await q;
+    if (error) return { content: [{ type: "text", text: error.message }], isError: true };
+    const rows = (data ?? []).map((p) => ({
+      user_id: p.user_id,
+      full_name: p.full_name,
+      segment: p.segment,
+      is_active: p.is_active
+    }));
+    return { content: [{ type: "text", text: JSON.stringify({ count: rows.length, sales_people: rows }) }] };
+  }
+});
+
+// src/lib/mcp/tools/list-deal-stage-changes.ts
+import { defineTool as defineTool8 } from "npm:@lovable.dev/mcp-js@3.0.4";
+import { z as z8 } from "npm:zod@^3.25.76";
+var list_deal_stage_changes_default = defineTool8({
+  name: "list_deal_stage_changes",
+  title: "List deal stage changes",
+  description: "Deal activity in a time window: stage changes from the audit log plus deals created in the window (change_type 'new'). Stage changes into po_secured are flagged 'won', into lost 'lost'. Dates are UTC timestamps; 'until' defaults to now. If the signed-in user is not allowed to read the audit log, an error explains that.",
+  inputSchema: {
+    since: z8.string().describe("ISO date or timestamp; include changes at or after this moment (e.g. 2026-10-01)."),
+    until: z8.string().optional().describe("ISO date or timestamp; exclusive end. Defaults to now."),
+    sales_user_id: z8.string().uuid().optional().describe("Filter by sales person (deals.sales_id).")
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  handler: async ({ since, until, sales_user_id }, ctx) => {
+    if (!ctx.isAuthenticated()) return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
+    const supabase = supabaseForUser(ctx);
+    const untilIso = until ?? (/* @__PURE__ */ new Date()).toISOString();
+    const audit = await fetchAll(
+      (from, to) => supabase.from("audit_logs").select("record_id,changed_fields,old_data,new_data,changed_by,changed_at").eq("table_name", "deals").contains("changed_fields", ["stage"]).gte("changed_at", since).lt("changed_at", untilIso).order("changed_at").range(from, to)
+    );
+    if (audit.error) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Could not read audit_logs: ${audit.error}. The signed-in user may not have permission to read the audit log; ask an administrator if you need access.`
+          }
+        ],
+        isError: true
+      };
+    }
+    let createdQ = supabase.from("deals").select("id,name,reference_number,segment,value,stage,sales_id,created_at,accounts(name)").gte("created_at", since).lt("created_at", untilIso).order("created_at");
+    if (sales_user_id) createdQ = createdQ.eq("sales_id", sales_user_id);
+    const { data: created, error: createdError } = await createdQ;
+    if (createdError) return { content: [{ type: "text", text: createdError.message }], isError: true };
+    let auditRows = audit.data ?? [];
+    if (sales_user_id) auditRows = auditRows.filter((r) => r.new_data?.sales_id === sales_user_id || r.old_data?.sales_id === sales_user_id);
+    const dealIds = [...new Set(auditRows.map((r) => r.record_id))];
+    const dealInfo = {};
+    if (dealIds.length) {
+      const { data: deals } = await supabase.from("deals").select("id,name,reference_number,segment,accounts(name)").in("id", dealIds);
+      for (const d of deals ?? []) {
+        dealInfo[d.id] = {
+          name: d.name,
+          reference_number: d.reference_number,
+          segment: d.segment,
+          account_name: d.accounts?.name ?? null
+        };
+      }
+    }
+    const userIds = [...new Set([
+      ...auditRows.map((r) => r.changed_by),
+      ...auditRows.map((r) => r.new_data?.sales_id ?? r.old_data?.sales_id),
+      ...(created ?? []).map((d) => d.sales_id)
+    ].filter(Boolean))];
+    const names = {};
+    if (userIds.length) {
+      const { data: profs } = await supabase.from("profiles").select("user_id,full_name").in("user_id", userIds);
+      for (const p of profs ?? []) names[p.user_id] = p.full_name;
+    }
+    const changes = auditRows.map((r) => {
+      const fromStage = r.old_data?.stage ?? null;
+      const toStage = r.new_data?.stage ?? null;
+      const info = dealInfo[r.record_id] ?? { name: null, reference_number: null, segment: null, account_name: null };
+      const salesId = r.new_data?.sales_id ?? r.old_data?.sales_id;
+      return {
+        change_type: toStage === "po_secured" ? "won" : toStage === "lost" ? "lost" : "stage_change",
+        deal_id: r.record_id,
+        reference_number: r.new_data?.reference_number ?? info.reference_number,
+        deal_name: r.new_data?.name ?? info.name,
+        account_name: info.account_name,
+        segment: r.new_data?.segment ?? info.segment,
+        sales_name: salesId ? names[salesId] ?? null : null,
+        from_stage: fromStage,
+        to_stage: toStage,
+        value: Number(r.new_data?.value ?? r.old_data?.value ?? 0),
+        changed_at: r.changed_at,
+        changed_by_name: r.changed_by ? names[r.changed_by] ?? null : null
+      };
+    });
+    const createdRows = (created ?? []).map((d) => ({
+      change_type: "new",
+      deal_id: d.id,
+      reference_number: d.reference_number,
+      deal_name: d.name,
+      account_name: d.accounts?.name ?? null,
+      segment: d.segment,
+      sales_name: names[d.sales_id] ?? null,
+      from_stage: null,
+      to_stage: d.stage,
+      value: Number(d.value ?? 0),
+      changed_at: d.created_at,
+      changed_by_name: null
+    }));
+    const rows = [...changes, ...createdRows].sort((a, b) => a.changed_at.localeCompare(b.changed_at));
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ since, until: untilIso, count: rows.length, changes: rows }) }
+      ]
+    };
+  }
+});
+
+// src/lib/mcp/tools/list-sales-activities.ts
+import { defineTool as defineTool9 } from "npm:@lovable.dev/mcp-js@3.0.4";
+import { z as z9 } from "npm:zod@^3.25.76";
+var jakartaToday = () => {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1e3);
+  return now.toISOString().slice(0, 10);
+};
+var dayAfter = (date) => {
+  const d = /* @__PURE__ */ new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+var list_sales_activities_default = defineTool9({
+  name: "list_sales_activities",
+  title: "List sales activities",
+  description: "Sales activities (visits, calls, etc.) with activity_date in a date range, limited to what the signed-in user can see. Includes a per-sales-person summary: activity count by type, total cost, and overdue next actions (next_action_date before today, Asia/Jakarta). Evidence is returned as a boolean, never the URL.",
+  inputSchema: {
+    date_from: z9.string().describe("YYYY-MM-DD; activity_date on or after this date."),
+    date_to: z9.string().optional().describe("YYYY-MM-DD; inclusive end. Defaults to date_from."),
+    sales_user_id: z9.string().uuid().optional().describe("Filter by sales person."),
+    type: z9.string().optional().describe("Activity type, e.g. visit, call.")
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  handler: async ({ date_from, date_to, sales_user_id, type }, ctx) => {
+    if (!ctx.isAuthenticated()) return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
+    const supabase = supabaseForUser(ctx);
+    const endExclusive = dayAfter(date_to ?? date_from);
+    const { data, error } = await fetchAll((from, to) => {
+      let q = supabase.from("sales_activities").select("id,activity_date,type,purpose,outcome,notes,next_action_date,cost,evidence_url,sales_id,accounts(name)").gte("activity_date", date_from).lt("activity_date", endExclusive).order("activity_date").range(from, to);
+      if (sales_user_id) q = q.eq("sales_id", sales_user_id);
+      if (type) q = q.eq("type", type);
+      return q;
+    });
+    if (error) return { content: [{ type: "text", text: error }], isError: true };
+    const ids = [...new Set(data.map((r) => r.sales_id).filter(Boolean))];
+    const names = {};
+    if (ids.length) {
+      const { data: profs } = await supabase.from("profiles").select("user_id,full_name").in("user_id", ids);
+      for (const p of profs ?? []) names[p.user_id] = p.full_name;
+    }
+    const today = jakartaToday();
+    const summary = {};
+    const rows = data.map((r) => {
+      const salesName = names[r.sales_id] ?? null;
+      const s = summary[r.sales_id] ??= { sales_name: salesName, by_type: {}, total_cost: 0, overdue_next_actions: 0 };
+      const t = String(r.type ?? "unknown");
+      s.by_type[t] = (s.by_type[t] ?? 0) + 1;
+      s.total_cost += Number(r.cost ?? 0);
+      if (r.next_action_date && String(r.next_action_date) < today) s.overdue_next_actions += 1;
+      return {
+        activity_date: r.activity_date,
+        type: r.type,
+        purpose: r.purpose,
+        outcome: r.outcome,
+        notes: r.notes,
+        next_action_date: r.next_action_date,
+        sales_name: salesName,
+        account_name: r.accounts?.name ?? null,
+        cost: Number(r.cost ?? 0),
+        has_evidence: Boolean(r.evidence_url)
+      };
+    });
+    const summaryRows = Object.entries(summary).map(([user_id, s]) => ({
+      user_id,
+      sales_name: s.sales_name,
+      activity_count_by_type: s.by_type,
+      total_cost: s.total_cost,
+      overdue_next_actions: s.overdue_next_actions
+    }));
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            date_from,
+            date_to: date_to ?? date_from,
+            timezone: "Asia/Jakarta",
+            count: rows.length,
+            activities: rows,
+            summary_by_sales_person: summaryRows
+          })
+        }
+      ]
+    };
+  }
+});
+
 // src/lib/mcp/index.ts
 var projectRef = "ggzttrxpkbpjbymrzpsg";
 var mcp_default = defineMcp({
   name: "sales-pulse",
   title: "Sales Pulse",
   version: "0.1.0",
-  instructions: "Read-only tools for KEMIKA Sales Pulse. Use list_deals for pipeline deals, list_accounts for customers, sales_summary for yearly sales and gross profit per segment, list_sales_targets for monthly revenue/margin targets per sales person, sales_by_month for invoiced sales and gross profit per month and segment, and sales_vs_target for actual versus target grouped by segment or sales person (basis 'deals' = won deals by expected close date, like the dashboard, or 'invoices'), with revenue achievement % and margin % versus target margin %. Amounts are IDR; margin_target is a percentage. Results respect the signed-in user's access rights.",
+  instructions: "Read-only tools for KEMIKA Sales Pulse. Use list_deals for pipeline deals, list_accounts for customers, sales_summary for yearly sales and gross profit per segment, list_sales_targets for monthly revenue/margin targets per sales person, sales_by_month for invoiced sales and gross profit per month and segment, and sales_vs_target for actual versus target grouped by segment or sales person (basis 'deals' = won deals by expected close date, like the dashboard, or 'invoices'), with revenue achievement % and margin % versus target margin %. For daily sales reports: list_sales_people lists sales people, list_deal_stage_changes lists stage changes and new deals in a window (won/lost flagged), list_sales_activities lists activities with a per-sales-person summary (overdue next actions use Asia/Jakarta today). list_deals also supports sales_user_id, close-date range, updated_since filters and offset paging with total_count. Amounts are IDR; margin_target is a percentage. Results respect the signed-in user's access rights.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated"
   }),
-  tools: [list_deals_default, list_accounts_default, sales_summary_default, list_sales_targets_default, sales_by_month_default, sales_vs_target_default]
+  tools: [list_deals_default, list_accounts_default, sales_summary_default, list_sales_targets_default, sales_by_month_default, sales_vs_target_default, list_sales_people_default, list_deal_stage_changes_default, list_sales_activities_default]
 });
 
 // lovable-mcp-supabase-entry.ts
