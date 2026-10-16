@@ -270,6 +270,7 @@ export type Database = {
           sales_id: string
           segment: string
           stage: Database["public"]["Enums"]["deal_stage"]
+          stage_changed_at: string | null
           updated_at: string
           value: number
           wms_cancel_reason: string | null
@@ -305,6 +306,7 @@ export type Database = {
           sales_id: string
           segment?: string
           stage?: Database["public"]["Enums"]["deal_stage"]
+          stage_changed_at?: string | null
           updated_at?: string
           value?: number
           wms_cancel_reason?: string | null
@@ -340,6 +342,7 @@ export type Database = {
           sales_id?: string
           segment?: string
           stage?: Database["public"]["Enums"]["deal_stage"]
+          stage_changed_at?: string | null
           updated_at?: string
           value?: number
           wms_cancel_reason?: string | null
@@ -1740,6 +1743,7 @@ export type Database = {
           sales_id: string
           segment: string
           stage: Database["public"]["Enums"]["deal_stage"]
+          stage_changed_at: string | null
           updated_at: string
           value: number
           wms_cancel_reason: string | null
@@ -1845,6 +1849,7 @@ export type Database = {
         Args: { _supervisor_user_id: string; _target_user_id: string }
         Returns: boolean
       }
+      refresh_deal_days_in_stage: { Args: never; Returns: number }
     }
     Enums: {
       deal_stage:
