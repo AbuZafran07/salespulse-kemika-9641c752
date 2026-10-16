@@ -8,6 +8,13 @@
       "when": 1790148621479,
       "tag": "0000_tighten_permissive_select_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792120965298,
+      "tag": "0001_deals_audit_trigger_and_days_in_stage",
+      "breakpoints": true
     }
   ]
 }
