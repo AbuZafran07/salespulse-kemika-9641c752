@@ -3,7 +3,7 @@ import { z } from "zod";
 import { supabaseForUser } from "../supabase";
 
 const DEAL_COLUMNS =
-  "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,days_in_stage,lost_reason,accounts(name)";
+  "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,lost_reason,accounts(name)";
 
 export default defineTool({
   name: "list_deals",

@@ -56,7 +56,7 @@ function supabaseForUser(ctx) {
 }
 
 // src/lib/mcp/tools/list-deals.ts
-var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,days_in_stage,lost_reason,accounts(name)";
+var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,lost_reason,accounts(name)";
 var list_deals_default = defineTool({
   name: "list_deals",
   title: "List deals",
@@ -143,7 +143,7 @@ import { z as z3 } from "npm:zod@^3.25.76";
 var sales_summary_default = defineTool3({
   name: "sales_summary",
   title: "Sales summary",
-  description: "Summarize invoiced net sales and gross profit per segment for a year, limited to data the signed-in user can see.",
+  description: "Summarize INVOICED net sales and gross profit per segment for a year, by invoice issue_date. This is NOT the dashboard revenue definition \u2014 dashboard revenue is deals in po_secured + invoice_issued by expected_close_date; use sales_vs_target with basis 'deals' for that. Limited to data the signed-in user can see.",
   inputSchema: { year: z3.number().int().min(2e3).max(2100).describe("Calendar year, e.g. 2026.") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ year }, ctx) => {
@@ -226,7 +226,7 @@ import { z as z5 } from "npm:zod@^3.25.76";
 var sales_by_month_default = defineTool5({
   name: "sales_by_month",
   title: "Sales by month",
-  description: "Invoiced net sales, gross profit and invoice count grouped by issue month and segment for a year (IDR), limited to data the signed-in user can see.",
+  description: "INVOICED net sales, gross profit and invoice count grouped by invoice issue_date month and segment for a year (IDR). This is NOT the dashboard revenue definition \u2014 dashboard revenue is deals in po_secured + invoice_issued by expected_close_date; use sales_vs_target with basis 'deals' for that. Limited to data the signed-in user can see.",
   inputSchema: {
     year: z5.number().int().min(2e3).max(2100).describe("Calendar year, e.g. 2026."),
     segment: z5.enum(["B2G", "B2B", "B2C"]).optional()
@@ -399,7 +399,7 @@ import { z as z8 } from "npm:zod@^3.25.76";
 var list_deal_stage_changes_default = defineTool8({
   name: "list_deal_stage_changes",
   title: "List deal stage changes",
-  description: "Deal activity in a time window: stage changes from the audit log plus deals created in the window (change_type 'new'). Stage changes into po_secured are flagged 'won', into lost 'lost'. Dates are UTC timestamps; 'until' defaults to now. If the signed-in user is not allowed to read the audit log, an error explains that.",
+  description: "Deal activity in a time window: stage changes from the audit log plus deals created in the window (change_type 'new'). Stage changes into po_secured are flagged 'won', into lost 'lost'. For 'new' rows, to_stage is the stage at creation taken from the audit INSERT record; when no such record exists, the creation-time stage is unknown and the deal's present stage is reported as 'current_stage' instead. Dates are UTC timestamps; 'until' defaults to now. If the signed-in user is not allowed to read the audit log, an error explains that.",
   inputSchema: {
     since: z8.string().describe("ISO date or timestamp; include changes at or after this moment (e.g. 2026-10-01)."),
     until: z8.string().optional().describe("ISO date or timestamp; exclusive end. Defaults to now."),
@@ -473,20 +473,31 @@ var list_deal_stage_changes_default = defineTool8({
         changed_by_name: r.changed_by ? names[r.changed_by] ?? null : null
       };
     });
-    const createdRows = (created ?? []).map((d) => ({
-      change_type: "new",
-      deal_id: d.id,
-      reference_number: d.reference_number,
-      deal_name: d.name,
-      account_name: d.accounts?.name ?? null,
-      segment: d.segment,
-      sales_name: names[d.sales_id] ?? null,
-      from_stage: null,
-      to_stage: d.stage,
-      value: Number(d.value ?? 0),
-      changed_at: d.created_at,
-      changed_by_name: null
-    }));
+    const createdIds = (created ?? []).map((d) => d.id);
+    const initialStage = {};
+    if (createdIds.length) {
+      const { data: inserts } = await supabase.from("audit_logs").select("record_id,new_data").eq("table_name", "deals").eq("action", "INSERT").in("record_id", createdIds);
+      for (const r of inserts ?? []) {
+        const s = r.new_data?.stage;
+        if (typeof s === "string") initialStage[r.record_id] = s;
+      }
+    }
+    const createdRows = (created ?? []).map((d) => {
+      const base = {
+        change_type: "new",
+        deal_id: d.id,
+        reference_number: d.reference_number,
+        deal_name: d.name,
+        account_name: d.accounts?.name ?? null,
+        segment: d.segment,
+        sales_name: names[d.sales_id] ?? null,
+        from_stage: null,
+        value: Number(d.value ?? 0),
+        changed_at: d.created_at,
+        changed_by_name: null
+      };
+      return initialStage[d.id] ? { ...base, to_stage: initialStage[d.id] } : { ...base, current_stage: d.stage };
+    });
     const rows = [...changes, ...createdRows].sort((a, b) => a.changed_at.localeCompare(b.changed_at));
     return {
       content: [
@@ -589,7 +600,7 @@ var mcp_default = defineMcp({
   name: "sales-pulse",
   title: "Sales Pulse",
   version: "0.1.0",
-  instructions: "Read-only tools for KEMIKA Sales Pulse. Use list_deals for pipeline deals, list_accounts for customers, sales_summary for yearly sales and gross profit per segment, list_sales_targets for monthly revenue/margin targets per sales person, sales_by_month for invoiced sales and gross profit per month and segment, and sales_vs_target for actual versus target grouped by segment or sales person (basis 'deals' = won deals by expected close date, like the dashboard, or 'invoices'), with revenue achievement % and margin % versus target margin %. For daily sales reports: list_sales_people lists sales people, list_deal_stage_changes lists stage changes and new deals in a window (won/lost flagged), list_sales_activities lists activities with a per-sales-person summary (overdue next actions use Asia/Jakarta today). list_deals also supports sales_user_id, close-date range, updated_since filters and offset paging with total_count. Amounts are IDR; margin_target is a percentage. Results respect the signed-in user's access rights.",
+  instructions: "Read-only tools for KEMIKA Sales Pulse. Use list_deals for pipeline deals, list_accounts for customers, sales_summary for yearly INVOICED net sales and gross profit per segment (by invoice issue_date), list_sales_targets for monthly revenue/margin targets per sales person, sales_by_month for INVOICED sales and gross profit per month and segment (by invoice issue_date), and sales_vs_target for actual versus target grouped by segment or sales person (basis 'deals' = won deals by expected close date, like the dashboard, or 'invoices'), with revenue achievement % and margin % versus target margin %. NOTE: sales_summary and sales_by_month return invoiced figures by issue_date, which is NOT the dashboard revenue definition (deals in po_secured + invoice_issued by expected_close_date) \u2014 use sales_vs_target with basis 'deals' for dashboard-comparable revenue. For daily sales reports: list_sales_people lists sales people, list_deal_stage_changes lists stage changes and new deals in a window (won/lost flagged; 'new' rows show to_stage from the audit INSERT record when available, otherwise current_stage), list_sales_activities lists activities with a per-sales-person summary (overdue next actions use Asia/Jakarta today). list_deals also supports sales_user_id, close-date range, updated_since filters and offset paging with total_count. Amounts are IDR; margin_target is a percentage. Results respect the signed-in user's access rights.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated"
