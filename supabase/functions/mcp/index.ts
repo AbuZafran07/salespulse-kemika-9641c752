@@ -56,7 +56,7 @@ function supabaseForUser(ctx) {
 }
 
 // src/lib/mcp/tools/list-deals.ts
-var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,lost_reason,accounts(name)";
+var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,days_in_stage,lost_reason,accounts(name)";
 var list_deals_default = defineTool({
   name: "list_deals",
   title: "List deals",
