@@ -100,10 +100,29 @@ var list_deals_default = defineTool({
       const { data: profs } = await supabase.from("profiles").select("user_id,full_name").in("user_id", ids);
       for (const p of profs ?? []) names[p.user_id] = p.full_name;
     }
-    const rows = (data ?? []).map((d) => ({
-      ...d,
-      sales_name: d.sales_id ? names[d.sales_id] ?? null : null
-    }));
+    const dealIds = (data ?? []).map((d) => d.id);
+    const lastStageChange = {};
+    if (dealIds.length) {
+      const { data: stageChanges } = await supabase.from("audit_logs").select("record_id,changed_at").eq("table_name", "deals").contains("changed_fields", ["stage"]).in("record_id", dealIds).order("changed_at", { ascending: false });
+      for (const r of stageChanges ?? []) {
+        if (!(r.record_id in lastStageChange)) lastStageChange[r.record_id] = r.changed_at;
+      }
+    }
+    const todayUtc = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const rows = (data ?? []).map((d) => {
+      const basis = lastStageChange[d.id] ?? d.created_at;
+      const basisDate = String(basis).slice(0, 10);
+      const days = Math.max(
+        Math.floor((Date.parse(`${todayUtc}T00:00:00Z`) - Date.parse(`${basisDate}T00:00:00Z`)) / 864e5),
+        0
+      );
+      return {
+        ...d,
+        sales_name: d.sales_id ? names[d.sales_id] ?? null : null,
+        days_in_stage: days,
+        last_stage_change_at: lastStageChange[d.id] ?? null
+      };
+    });
     return {
       content: [{ type: "text", text: JSON.stringify({ total_count: count ?? rows.length, count: rows.length, offset, limit, deals: rows }) }]
     };
