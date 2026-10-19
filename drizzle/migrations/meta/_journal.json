@@ -15,6 +15,13 @@
       "when": 1792120965298,
       "tag": "0001_deals_audit_trigger_and_days_in_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792380516673,
+      "tag": "0002_keep_deal_housekeeping_out_of_audit",
+      "breakpoints": true
     }
   ]
 }
