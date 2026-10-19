@@ -60,7 +60,7 @@ var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin
 var list_deals_default = defineTool({
   name: "list_deals",
   title: "List deals",
-  description: "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, sales person, search text, expected close date range, or last update. Supports paging via offset and returns total_count.",
+  description: "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, sales person, search text, expected close date range, or last update. Supports paging via offset and returns total_count. Each deal includes days_in_stage, computed as whole days since the deal's last stage change in the audit log (or since created_at if none is recorded), plus last_stage_change_at (null when no stage change is recorded). The stored deals.days_in_stage column is intentionally not used.",
   inputSchema: {
     stage: z.string().optional().describe("Stage, e.g. prospect, quotation, negotiation, po_secured, invoice_issued, lost."),
     segment: z.enum(["B2G", "B2B", "B2C"]).optional(),
