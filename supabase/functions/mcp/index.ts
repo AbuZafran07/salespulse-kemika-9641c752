@@ -56,11 +56,11 @@ function supabaseForUser(ctx) {
 }
 
 // src/lib/mcp/tools/list-deals.ts
-var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,lost_reason,accounts(name)";
+var DEAL_COLUMNS = "id,name,reference_number,stage,segment,value,expected_margin,probability,expected_close_date,po_number,wms_so_number,ar_invoice_number,sales_id,created_at,updated_at,stage_changed_at,lost_reason,accounts(name)";
 var list_deals_default = defineTool({
   name: "list_deals",
   title: "List deals",
-  description: "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, sales person, search text, expected close date range, or last update. Supports paging via offset and returns total_count. Each deal includes days_in_stage, computed as whole days since the deal's last stage change in the audit log (or since created_at if none is recorded), plus last_stage_change_at (null when no stage change is recorded). The stored deals.days_in_stage column is intentionally not used.",
+  description: "List pipeline deals visible to the signed-in user, optionally filtered by stage, segment, sales person, search text, expected close date range, or last update. Supports paging via offset and returns total_count. days_in_stage is elapsed whole days since deals.stage_changed_at, maintained on stage updates, with created_at fallback when absent; days_in_stage_basis identifies the source. last_stage_change_at is the stage timestamp or null. Legacy stage timestamps were backfilled from updated_at and may be approximate; created_at fallback measures deal age, not a verified stage duration. No audit-log access is required and the stored days_in_stage counter is not used.",
   inputSchema: {
     stage: z.string().optional().describe("Stage, e.g. prospect, quotation, negotiation, po_secured, invoice_issued, lost."),
     segment: z.enum(["B2G", "B2B", "B2C"]).optional(),
@@ -100,31 +100,21 @@ var list_deals_default = defineTool({
       const { data: profs } = await supabase.from("profiles").select("user_id,full_name").in("user_id", ids);
       for (const p of profs ?? []) names[p.user_id] = p.full_name;
     }
-    const dealIds = (data ?? []).map((d) => d.id);
-    const lastStageChange = {};
-    if (dealIds.length) {
-      const { data: stageChanges } = await supabase.from("audit_logs").select("record_id,changed_at").eq("table_name", "deals").contains("changed_fields", ["stage"]).in("record_id", dealIds).order("changed_at", { ascending: false });
-      for (const r of stageChanges ?? []) {
-        if (!(r.record_id in lastStageChange)) lastStageChange[r.record_id] = r.changed_at;
-      }
-    }
-    const todayUtc = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const now = Date.now();
     const rows = (data ?? []).map((d) => {
-      const basis = lastStageChange[d.id] ?? d.created_at;
-      const basisDate = String(basis).slice(0, 10);
-      const days = Math.max(
-        Math.floor((Date.parse(`${todayUtc}T00:00:00Z`) - Date.parse(`${basisDate}T00:00:00Z`)) / 864e5),
-        0
-      );
+      const basis = d.stage_changed_at ?? d.created_at;
+      const basisTime = Date.parse(basis);
+      const days = Number.isFinite(basisTime) ? Math.max(Math.floor((now - basisTime) / 864e5), 0) : null;
       return {
         ...d,
         sales_name: d.sales_id ? names[d.sales_id] ?? null : null,
         days_in_stage: days,
-        last_stage_change_at: lastStageChange[d.id] ?? null
+        last_stage_change_at: d.stage_changed_at ?? null,
+        days_in_stage_basis: d.stage_changed_at ? "stage_changed_at" : "created_at"
       };
     });
     return {
-      content: [{ type: "text", text: JSON.stringify({ total_count: count ?? rows.length, count: rows.length, offset, limit, deals: rows }) }]
+      content: [{ type: "text", text: JSON.stringify({ total_count: count ?? rows.length, count: rows.length, offset, limit, aging_note: "Legacy stage_changed_at values were backfilled from updated_at and may be approximate. A created_at fallback is deal age, not a verified stage duration.", deals: rows }) }]
     };
   }
 });
