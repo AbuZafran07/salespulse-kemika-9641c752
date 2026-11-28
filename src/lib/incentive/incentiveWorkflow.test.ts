@@ -269,4 +269,45 @@ describe('incentive calc SQL, lock and approval workflow', () => {
     expect(v2[0]).toEqual({ status: 'draft', targets: 6, tiers: 7, people: 8 });
     await as(SUPER, `UPDATE public.incentive_rate_tiers SET rate = 0.004 WHERE scheme_id = '${rows[0]!.id}' AND min_achievement = 0.7`);
   });
+
+  it('sales view carries export fields (gross, PPN, sales name, approvals) and still nothing sensitive', async () => {
+    const { rows } = await as<{ v: SalesView }>(SPV, `SELECT public.get_incentive_sales_view(${B2G}, '2027-03') v`);
+    const v = rows[0]!.v;
+    const fahrur = v.people.find((p) => p.person_name === 'Fahrur Rozi')!;
+    expect(fahrur).toMatchObject({ gross_amount: 2875675, amount: 0, eligible: false });
+    expect(v.so_list.find((s) => s.so_number === 'SO-A')).toMatchObject({ ppn: 220000000, sales_name: 'Ibrahim' });
+    expect(v.approvals.submitted).toMatchObject({ name: 'Ibrahim' });
+    expect(v.approvals.approved.at).toBeTruthy();
+    const json = JSON.stringify(v).toLowerCase();
+    for (const forbidden of ['warehouse', 'fund', 'kpi_held', 'cap_cut', 'share_in_team', '"rate"', 'sunarso']) {
+      expect(json, forbidden).not.toContain(forbidden);
+    }
+  });
+
+  it('logs exports to download_history and audit_logs; full and warehouse documents are super_admin-only', async () => {
+    await as(SALES, `SELECT public.log_incentive_export('submission_form', ${B2G}, '2027-03', 'standard', 'pdf', 'f.pdf', 4)`);
+    await expect(as(SALES, `SELECT public.log_incentive_export('submission_form', ${B2G}, '2027-03', 'full', 'pdf', 'f.pdf', 4)`))
+      .rejects.toThrow(/super_admin/);
+    await expect(as(FAT, `SELECT public.log_incentive_export('warehouse_kpi', ${B2G}, '2027-03', 'standard', 'pdf', 'w.pdf', 4)`))
+      .rejects.toThrow(/super_admin/);
+    await expect(as(OUTSIDER, `SELECT public.log_incentive_export('so_report', ${B2G}, '2027-03', 'standard', 'xlsx', 's.xlsx', 3)`))
+      .rejects.toThrow(/akses/);
+    await as(SUPER, `SELECT public.log_incentive_export('warehouse_kpi', ${B2G}, '2027-03', 'standard', 'pdf', 'w.pdf', 4)`);
+
+    const { rows: dh } = await db.query<{ user_id: string; report_type: string; report_name: string; file_url: string | null }>(`
+      SELECT user_id::text, report_type, report_name, file_url FROM public.download_history ORDER BY created_at`);
+    expect(dh).toEqual([
+      { user_id: SALES, report_type: 'incentive_submission_form', report_name: 'Formulir Pengajuan Insentif B2G-2027 2027-03', file_url: null },
+      { user_id: SUPER, report_type: 'incentive_warehouse_kpi', report_name: 'Laporan KPI Warehouse B2G-2027 2027-03', file_url: null },
+    ]);
+    const { rows: audit } = await db.query<{ changed_by: string; doc: string; period: string }>(`
+      SELECT changed_by::text, new_data->>'doc_type' doc, new_data->>'period' period FROM public.audit_logs
+       WHERE table_name = 'incentive_export_log' ORDER BY changed_at`);
+    expect(audit).toEqual([
+      { changed_by: SALES, doc: 'submission_form', period: '2027-03' },
+      { changed_by: SUPER, doc: 'warehouse_kpi', period: '2027-03' },
+    ]);
+    const { rows: own } = await as<{ n: number }>(SALES, `SELECT count(*)::int n FROM public.incentive_export_log`);
+    expect(own[0]?.n).toBe(0);
+  });
 });

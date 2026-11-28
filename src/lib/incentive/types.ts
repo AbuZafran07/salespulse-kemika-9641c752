@@ -2,6 +2,8 @@
 export type IncentivePeriodStatus =
   | 'open' | 'locked' | 'submitted' | 'verified' | 'hr_checked' | 'approved' | 'paid' | 'gugur';
 
+export type ApprovalStep = 'locked' | 'submitted' | 'verified' | 'hr_checked' | 'approved' | 'paid';
+
 export interface SalesViewPerson {
   participant_id: string;
   /** terisi setelah periode dikunci; dipakai untuk input cek HR */
@@ -9,6 +11,8 @@ export interface SalesViewPerson {
   role_label: string;
   person_name: string;
   is_me: boolean;
+  /** bruto sebelum prorata/eligibility */
+  gross_amount: number;
   amount: number;
   eligible: boolean;
   prorata_factor: number;
@@ -18,8 +22,10 @@ export interface SalesViewPerson {
 export interface SalesViewSo {
   so_number: string | null;
   customer: string | null;
+  sales_name: string | null;
   approved_at: string;
   dpp: number;
+  ppn: number;
   realisasi_incl_ppn: number;
   has_customer_po: boolean;
   original_period: string | null;
@@ -28,9 +34,11 @@ export interface SalesViewSo {
 export interface SalesViewAdjustment {
   so_number: string | null;
   customer: string | null;
+  sales_name: string | null;
   event_type: 'adjustment' | 'cancel' | 'manual';
   event_at: string;
   dpp: number;
+  ppn: number;
   realisasi_incl_ppn: number;
   has_customer_po: boolean;
   reason: string | null;
@@ -54,6 +62,7 @@ export interface SalesView {
   people: SalesViewPerson[];
   so_list: SalesViewSo[];
   adjustments: SalesViewAdjustment[];
+  approvals: Record<ApprovalStep, { name: string | null; at: string | null }>;
   deadlines: { lock: string; submit_from: string; submit_until: string };
   can_submit: boolean;
   can_lock: boolean;

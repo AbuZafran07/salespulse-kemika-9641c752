@@ -101,6 +101,19 @@ export const incentiveApi = {
     return rows.length > 0;
   },
 
+  /** Catat ekspor ke download_history + audit log. Ditolak DB bila dokumen tidak boleh untuk user ini. */
+  logExport: (args: { docType: 'submission_form' | 'so_report' | 'warehouse_kpi'; schemeId: string; period: string;
+    variant: 'standard' | 'full'; fileFormat: 'pdf' | 'xlsx'; fileName: string; recordCount: number }) =>
+    rpc<string>('log_incentive_export', {
+      _doc_type: args.docType, _scheme_id: args.schemeId, _period: args.period, _variant: args.variant,
+      _file_format: args.fileFormat, _file_name: args.fileName, _record_count: args.recordCount,
+    }),
+  /** Logo perusahaan dari template quotation (boleh dibaca semua user login). */
+  companyLogoUrl: async () => {
+    const { data } = await db.from('quotation_templates').select('logo_url').eq('id', 'default').maybeSingle();
+    return (data as { logo_url: string | null } | null)?.logo_url ?? null;
+  },
+
   // alur persetujuan (izin diperiksa di DB)
   lock: (schemeId: string, period: string) => rpc('incentive_lock_period', { _scheme_id: schemeId, _period: period }),
   submit: (schemeId: string, period: string) =>

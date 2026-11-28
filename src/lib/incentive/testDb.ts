@@ -6,6 +6,8 @@ const auditSql = readFileSync('drizzle/migrations/0002_keep_deal_housekeeping_ou
 export const INCENTIVE_MIGRATIONS = [
   'drizzle/migrations/0003_incentive_module_ledger.sql',
   'drizzle/migrations/0004_incentive_calc_and_workflow.sql',
+  'drizzle/migrations/0005_run_pending_0003_0004_marker.sql',
+  'drizzle/migrations/0006_incentive_export.sql',
 ].map((p) => readFileSync(p, 'utf8'));
 
 const functionSql = (source: string, name: string) => {
@@ -36,6 +38,10 @@ export async function createIncentiveDb(seed = ''): Promise<PGlite> {
     CREATE TABLE public.accounts (id uuid PRIMARY KEY, name text, segment text);
     CREATE TABLE public.deals (id uuid PRIMARY KEY, account_id uuid, sales_id uuid, segment text,
       reference_number text, updated_at timestamptz, days_in_stage int);
+    CREATE TABLE public.download_history (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL,
+      report_type text NOT NULL, report_name text NOT NULL, file_format text NOT NULL, file_name text NOT NULL,
+      filters jsonb NOT NULL DEFAULT '{}'::jsonb, record_count integer NOT NULL DEFAULT 0, file_url text,
+      created_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE public.wms_sync_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_type text,
       reference_number text, wms_so_number text, payload jsonb, status text, created_at timestamptz DEFAULT now());
     ${functionSql(auditSql, 'update_updated_at_column')}
