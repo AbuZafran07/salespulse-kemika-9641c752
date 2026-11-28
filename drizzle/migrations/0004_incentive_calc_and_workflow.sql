@@ -288,7 +288,7 @@ BEGIN
   IF s.has_warehouse_share THEN
     SELECT * INTO _wh FROM public.incentive_warehouse_kpi WHERE scheme_id = _scheme_id AND period = _period;
     IF _wh.id IS NULL OR _wh.score IS NULL THEN
-      RAISE EXCEPTION 'Skor KPI Warehouse periode % belum diinput', _period;
+      RAISE EXCEPTION 'Skor KPI pendukung periode % belum diinput super_admin', _period;
     END IF;
   END IF;
 
@@ -566,8 +566,9 @@ BEGIN
 
   IF p.id IS NOT NULL AND p.status <> 'open' THEN
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
-             'participant_id', pt.id, 'role_label', pt.role_label, 'person_name', pt.person_name,
+             'participant_id', pt.id, 'result_id', r.id, 'role_label', pt.role_label, 'person_name', pt.person_name,
              'is_me', pt.user_id = auth.uid(), 'amount', r.final_amount, 'eligible', r.eligible,
+             'prorata_factor', r.prorata_factor,
              'ineligible_reason', CASE WHEN pt.user_id = auth.uid() THEN r.ineligible_reason END)
              ORDER BY pt.share_in_team DESC, pt.person_name), '[]'::jsonb)
       INTO _people
@@ -576,9 +577,9 @@ BEGIN
        AND (_level = 'team' OR pt.user_id = auth.uid());
   ELSE
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
-             'participant_id', pt.id, 'role_label', pt.role_label, 'person_name', pt.person_name,
+             'participant_id', pt.id, 'result_id', NULL, 'role_label', pt.role_label, 'person_name', pt.person_name,
              'is_me', pt.user_id = auth.uid(), 'amount', floor(c.sales_team_amount * pt.share_in_team),
-             'eligible', true, 'ineligible_reason', NULL)
+             'eligible', true, 'prorata_factor', 1, 'ineligible_reason', NULL)
              ORDER BY pt.share_in_team DESC, pt.person_name), '[]'::jsonb)
       INTO _people
       FROM public.incentive_participants pt
@@ -632,8 +633,124 @@ BEGIN
       'lock', public.incentive_next_month_day(_period, 6) - interval '1 second',
       'submit_from', public.incentive_next_month_day(_period, 10),
       'submit_until', public.incentive_next_month_day(_period, 16) - interval '1 second'),
-    'can_submit', public.incentive_has_perm(_scheme_id, 'submit')
+    'can_submit', public.incentive_has_perm(_scheme_id, 'submit'),
+    'can_lock', public.incentive_has_perm(_scheme_id, 'lock'),
+    'can_verify', public.incentive_has_perm(_scheme_id, 'verify'),
+    'can_hr_check', public.incentive_has_perm(_scheme_id, 'hr_check'),
+    'can_approve', public.incentive_has_perm(_scheme_id, 'approve')
   );
+END;
+$$;
+
+-- ───────────────────────── Super admin: ringkasan & versi skema ─────────────────────────
+CREATE OR REPLACE FUNCTION public.get_incentive_admin_summary(_scheme_id uuid)
+RETURNS TABLE (
+  period text, status text, is_snapshot boolean, target_incl_ppn numeric, realisasi_incl_ppn numeric,
+  dpp numeric, ineligible_realisasi numeric, achievement numeric, rate numeric, fund numeric,
+  monthly_part numeric, kpi_held numeric, cap_cut numeric, sales_team_amount numeric,
+  warehouse_team_amount numeric, cap_used_before numeric, wh_score numeric, wh_payout_pct numeric,
+  wh_held_amount numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  s public.incentive_schemes%ROWTYPE;
+  _m text;
+BEGIN
+  IF NOT public.incentive_is_super_admin() THEN
+    RAISE EXCEPTION 'Hanya super_admin' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT * INTO s FROM public.incentive_schemes WHERE id = _scheme_id;
+  FOR _m IN SELECT to_char(d, 'YYYY-MM') FROM generate_series(date_trunc('month', s.effective_from),
+      date_trunc('month', s.effective_to), interval '1 month') d
+  LOOP
+    RETURN QUERY
+      SELECT c.period, COALESCE(p.status, 'open'), c.is_snapshot, c.target_incl_ppn, c.realisasi_incl_ppn, c.dpp,
+             c.ineligible_realisasi, c.achievement, c.rate, c.fund, c.monthly_part, c.kpi_held, c.cap_cut,
+             c.sales_team_amount, c.warehouse_team_amount, c.cap_used_before, w.score, w.payout_pct,
+             CASE WHEN c.is_snapshot THEN w.held_amount
+                  WHEN w.payout_pct IS NOT NULL THEN c.warehouse_team_amount - floor(c.warehouse_team_amount * w.payout_pct) END
+        FROM public.incentive_compute_period(_scheme_id, _m) c
+        LEFT JOIN public.incentive_periods p ON p.scheme_id = _scheme_id AND p.period = _m
+        LEFT JOIN public.incentive_warehouse_kpi w ON w.scheme_id = _scheme_id AND w.period = _m;
+  END LOOP;
+END;
+$$;
+
+-- Parameter, tier dan target hanya bisa diubah saat skema 'draft'. Di skema aktif/ditutup, peserta
+-- hanya boleh diubah nama, akun dan tanggal aktifnya; perubahan porsi = buat versi baru.
+CREATE OR REPLACE FUNCTION public.incentive_scheme_config_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'public'
+AS $$
+DECLARE _status text;
+BEGIN
+  IF TG_TABLE_NAME = 'incentive_schemes' THEN
+    IF TG_OP = 'UPDATE' AND OLD.status <> 'draft'
+       AND (to_jsonb(NEW) - 'status' - 'effective_to' - 'updated_at')
+           IS DISTINCT FROM (to_jsonb(OLD) - 'status' - 'effective_to' - 'updated_at') THEN
+      RAISE EXCEPTION 'Parameter skema % tidak bisa diubah setelah aktif; buat versi baru', OLD.code;
+    END IF;
+    IF TG_OP = 'DELETE' AND OLD.status <> 'draft' THEN
+      RAISE EXCEPTION 'Skema % tidak bisa dihapus setelah aktif', OLD.code;
+    END IF;
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+
+  SELECT status INTO _status FROM public.incentive_schemes WHERE id = COALESCE(NEW.scheme_id, OLD.scheme_id);
+  IF _status IS NULL OR _status = 'draft' THEN RETURN COALESCE(NEW, OLD); END IF;
+  IF TG_TABLE_NAME = 'incentive_participants' AND TG_OP = 'UPDATE'
+     AND (to_jsonb(NEW) - 'person_name' - 'user_id' - 'active_from' - 'active_to' - 'updated_at')
+         IS NOT DISTINCT FROM (to_jsonb(OLD) - 'person_name' - 'user_id' - 'active_from' - 'active_to' - 'updated_at') THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'Konfigurasi skema yang sudah aktif tidak bisa diubah (%); buat versi baru', TG_TABLE_NAME;
+END;
+$$;
+CREATE TRIGGER trg_incentive_schemes_config_guard BEFORE UPDATE OR DELETE ON public.incentive_schemes
+  FOR EACH ROW EXECUTE FUNCTION public.incentive_scheme_config_guard();
+CREATE TRIGGER trg_incentive_rate_tiers_config_guard BEFORE INSERT OR UPDATE OR DELETE ON public.incentive_rate_tiers
+  FOR EACH ROW EXECUTE FUNCTION public.incentive_scheme_config_guard();
+CREATE TRIGGER trg_incentive_monthly_targets_config_guard BEFORE INSERT OR UPDATE OR DELETE ON public.incentive_monthly_targets
+  FOR EACH ROW EXECUTE FUNCTION public.incentive_scheme_config_guard();
+CREATE TRIGGER trg_incentive_participants_config_guard BEFORE INSERT OR UPDATE OR DELETE ON public.incentive_participants
+  FOR EACH ROW EXECUTE FUNCTION public.incentive_scheme_config_guard();
+
+-- Versi baru: salin skema (draft) mulai _effective_from. Saat versi baru diaktifkan, SO baru
+-- otomatis masuk ke versi dengan effective_from terbaru (incentive_find_scheme).
+CREATE OR REPLACE FUNCTION public.incentive_clone_scheme(_scheme_id uuid, _code text, _effective_from date)
+RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  s public.incentive_schemes%ROWTYPE;
+  _id uuid;
+BEGIN
+  IF NOT public.incentive_is_super_admin() THEN
+    RAISE EXCEPTION 'Hanya super_admin' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT * INTO s FROM public.incentive_schemes WHERE id = _scheme_id;
+  IF _effective_from <= s.effective_from OR _effective_from > s.effective_to THEN
+    RAISE EXCEPTION 'effective_from versi baru harus di dalam rentang skema dan setelah %', s.effective_from;
+  END IF;
+  INSERT INTO public.incentive_schemes (code, segment, year, effective_from, effective_to, annual_target,
+    monthly_portion, cap_pct, kpi_threshold, ppn_rate, has_warehouse_share, sales_team_share, status)
+  VALUES (btrim(_code), s.segment, s.year, _effective_from, s.effective_to, s.annual_target, s.monthly_portion,
+    s.cap_pct, s.kpi_threshold, s.ppn_rate, s.has_warehouse_share, s.sales_team_share, 'draft')
+  RETURNING id INTO _id;
+  INSERT INTO public.incentive_rate_tiers (scheme_id, min_achievement, rate)
+  SELECT _id, min_achievement, rate FROM public.incentive_rate_tiers WHERE scheme_id = _scheme_id;
+  INSERT INTO public.incentive_monthly_targets (scheme_id, period, target_incl_ppn)
+  SELECT _id, period, target_incl_ppn FROM public.incentive_monthly_targets
+   WHERE scheme_id = _scheme_id AND period >= to_char(_effective_from, 'YYYY-MM');
+  INSERT INTO public.incentive_participants (scheme_id, team, role_label, person_name, user_id, share_in_team,
+    kpi_share, active_from, active_to)
+  SELECT _id, team, role_label, person_name, user_id, share_in_team, kpi_share, _effective_from, active_to
+    FROM public.incentive_participants WHERE scheme_id = _scheme_id
+     AND (active_to IS NULL OR active_to >= _effective_from);
+  RETURN _id;
 END;
 $$;
 
@@ -656,7 +773,8 @@ BEGIN
     'incentive_verify_period(uuid, text)', 'incentive_set_person_result(uuid, boolean, numeric, text)',
     'incentive_hr_check_period(uuid, text)', 'incentive_approve_period(uuid, text)',
     'incentive_mark_paid(uuid, text)', 'incentive_calc_annual_kpi(uuid)',
-    'get_my_incentive_schemes()', 'get_incentive_sales_view(uuid, text)']
+    'get_my_incentive_schemes()', 'get_incentive_sales_view(uuid, text)',
+    'get_incentive_admin_summary(uuid)', 'incentive_clone_scheme(uuid, text, date)']
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO authenticated, service_role', f);

@@ -41,10 +41,10 @@ describe('incentive calc SQL, lock and approval workflow', () => {
     B2G = `'${ids.find((r) => r.code === 'B2G-2027')!.id}'::uuid`;
     B2B = `'${ids.find((r) => r.code === 'B2B-2027')!.id}'::uuid`;
     await db.exec(`
-      UPDATE public.incentive_schemes SET status = 'active';
-      -- Kasus Pasal 8: target Maret dibuat 3.000.000.000.
+      -- Kasus Pasal 8: target Maret dibuat 3.000.000.000 (selagi skema masih draft).
       UPDATE public.incentive_monthly_targets SET target_incl_ppn = 3000000000
        WHERE scheme_id = ${B2G} AND period = '2027-03';
+      UPDATE public.incentive_schemes SET status = 'active';
     `);
     for (const call of [
       `'SO-A','${GOV_DEAL}',2000000000,220000000,true,'2027-03-05T03:00:00Z'`,
@@ -117,7 +117,7 @@ describe('incentive calc SQL, lock and approval workflow', () => {
   it('lock requires can_lock, a finished month and the Warehouse KPI score', async () => {
     await expect(as(SPV, `SELECT public.incentive_lock_period(${B2G}, '2027-03')`)).rejects.toThrow(/izin lock/);
     await expect(as(FAT, `SELECT public.incentive_lock_period(${B2G}, '2027-04')`)).rejects.toThrow(/belum berakhir/);
-    await expect(as(FAT, `SELECT public.incentive_lock_period(${B2G}, '2027-03')`)).rejects.toThrow(/KPI Warehouse/);
+    await expect(as(FAT, `SELECT public.incentive_lock_period(${B2G}, '2027-03')`)).rejects.toThrow(/Skor KPI pendukung/);
     await expect(as(FAT, `SELECT public.incentive_set_warehouse_kpi(${B2G}, '2027-03', ARRAY[1,1,1,1,1])`))
       .rejects.toThrow(/super_admin/);
     // 0,8×0,30 + 0,9×0,25 + 1×0,20 + 0,6×0,15 + 1×0,10 = 0,855 → cair 50%.
@@ -240,5 +240,33 @@ describe('incentive calc SQL, lock and approval workflow', () => {
       { person_name: 'Naufal Arrafi', allocation: '359459', paid_amount: '0' },
     ]);
     await expect(as(FAT, `SELECT public.incentive_calc_annual_kpi(${B2G})`)).rejects.toThrow(/super_admin/);
+  });
+
+  it('admin summary is super_admin-only and returns every month with Warehouse columns', async () => {
+    const { rows } = await as<{ period: string; status: string; fund: string; wh_held_amount: string | null }>(SUPER,
+      `SELECT period, status, fund::text, wh_held_amount::text FROM public.get_incentive_admin_summary(${B2G})`);
+    expect(rows).toHaveLength(12);
+    expect(rows[2]).toEqual({ period: '2027-03', status: 'paid', fund: '17972972', wh_held_amount: '1437838' });
+    await expect(as(FAT, `SELECT * FROM public.get_incentive_admin_summary(${B2G})`)).rejects.toThrow(/super_admin/);
+  });
+
+  it('blocks config changes on active schemes but allows linking participants; clones a new draft version', async () => {
+    await expect(as(SUPER, `UPDATE public.incentive_schemes SET annual_target = 1 WHERE id = ${B2G}`)).rejects.toThrow(/versi baru/);
+    await expect(as(SUPER, `UPDATE public.incentive_rate_tiers SET rate = 0.5 WHERE scheme_id = ${B2G}`)).rejects.toThrow(/versi baru/);
+    await expect(as(SUPER, `UPDATE public.incentive_participants SET share_in_team = 0.5 WHERE scheme_id = ${B2G} AND person_name = 'Deni'`))
+      .rejects.toThrow(/versi baru/);
+    await as(SUPER, `UPDATE public.incentive_participants SET person_name = 'Rina', user_id = '${OUTSIDER}'
+      WHERE scheme_id = ${B2G} AND person_name = 'Admin WH (menyusul)'`);
+    await as(SUPER, `UPDATE public.incentive_schemes SET status = 'closed' WHERE id = ${B2B}`);
+
+    await expect(as(SUPER, `SELECT public.incentive_clone_scheme(${B2G}, 'B2G-2027-v2', '2026-12-01')`)).rejects.toThrow(/rentang/);
+    const { rows } = await as<{ id: string }>(SUPER, `SELECT public.incentive_clone_scheme(${B2G}, 'B2G-2027-v2', '2027-07-01') id`);
+    const { rows: v2 } = await db.query<{ status: string; targets: number; tiers: number; people: number }>(`
+      SELECT s.status, (SELECT count(*)::int FROM public.incentive_monthly_targets WHERE scheme_id = s.id) targets,
+             (SELECT count(*)::int FROM public.incentive_rate_tiers WHERE scheme_id = s.id) tiers,
+             (SELECT count(*)::int FROM public.incentive_participants WHERE scheme_id = s.id) people
+        FROM public.incentive_schemes s WHERE s.id = '${rows[0]!.id}'`);
+    expect(v2[0]).toEqual({ status: 'draft', targets: 6, tiers: 7, people: 8 });
+    await as(SUPER, `UPDATE public.incentive_rate_tiers SET rate = 0.004 WHERE scheme_id = '${rows[0]!.id}' AND min_achievement = 0.7`);
   });
 });

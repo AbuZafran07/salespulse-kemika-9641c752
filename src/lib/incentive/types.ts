@@ -4,11 +4,14 @@ export type IncentivePeriodStatus =
 
 export interface SalesViewPerson {
   participant_id: string;
+  /** terisi setelah periode dikunci; dipakai untuk input cek HR */
+  result_id: string | null;
   role_label: string;
   person_name: string;
   is_me: boolean;
   amount: number;
   eligible: boolean;
+  prorata_factor: number;
   ineligible_reason: string | null;
 }
 
@@ -53,6 +56,10 @@ export interface SalesView {
   adjustments: SalesViewAdjustment[];
   deadlines: { lock: string; submit_from: string; submit_until: string };
   can_submit: boolean;
+  can_lock: boolean;
+  can_verify: boolean;
+  can_hr_check: boolean;
+  can_approve: boolean;
 }
 
 export interface MyIncentiveScheme {
