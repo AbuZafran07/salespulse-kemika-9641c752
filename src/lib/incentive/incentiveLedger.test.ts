@@ -1,16 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
-
-const auditSql = readFileSync('drizzle/migrations/0002_keep_deal_housekeeping_out_of_audit.sql', 'utf8');
-const incentiveSql = readFileSync('drizzle/migrations/0003_incentive_module_ledger.sql', 'utf8');
-const functionSql = (source: string, name: string) => {
-  const start = source.indexOf(`CREATE OR REPLACE FUNCTION public.${name}()`);
-  const end = source.indexOf('$function$;', start);
-  if (start < 0 || end < 0) throw new Error(`Missing function ${name}`);
-  return source.slice(start, end + '$function$;'.length);
-};
+import type { PGlite } from '@electric-sql/pglite';
+import { createIncentiveDb, queryAs, setIncentiveNow } from './testDb';
 
 const SUPER = '00000000-0000-0000-0000-0000000000a1';
 const SUPER2 = '00000000-0000-0000-0000-0000000000a2';
@@ -25,41 +16,12 @@ const GOV_DEAL2 = '20000000-0000-0000-0000-000000000003';
 describe('incentive ledger, RLS and seed', () => {
   let db: PGlite;
 
-  const as = async <T,>(uid: string | null, role: 'authenticated' | 'service_role', sql: string) => {
-    await db.exec(`SET ROLE ${role}; SELECT set_config('test.uid', '${uid ?? ''}', false);`);
-    try {
-      return await db.query<T>(sql);
-    } finally {
-      await db.exec(`RESET ROLE; SELECT set_config('test.uid', '', false);`);
-    }
-  };
+  const as = <T,>(uid: string | null, role: 'authenticated' | 'service_role', sql: string) =>
+    queryAs<T>(db, uid, role, sql);
   const asService = <T,>(sql: string) => as<T>(null, 'service_role', sql);
 
   beforeAll(async () => {
-    db = new PGlite();
-    await db.exec(`
-      CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
-      CREATE SCHEMA auth;
-      GRANT USAGE ON SCHEMA auth, public TO anon, authenticated, service_role;
-      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
-        $$ SELECT nullif(current_setting('test.uid', true), '')::uuid $$;
-      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
-      CREATE TYPE public.system_role AS ENUM ('super_admin','admin','staff','viewer');
-      CREATE TABLE public.user_roles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid UNIQUE, system_role public.system_role);
-      CREATE FUNCTION public.has_system_role(_user_id uuid, _role public.system_role) RETURNS boolean
-        LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
-        $$ SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND system_role = _role) $$;
-      CREATE TABLE public.audit_logs (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), table_name text, record_id text, action text,
-        old_data jsonb, new_data jsonb, changed_fields text[], changed_by uuid, changed_at timestamptz);
-      CREATE TABLE public.profiles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid UNIQUE, full_name text);
-      CREATE TABLE public.accounts (id uuid PRIMARY KEY, name text, segment text);
-      CREATE TABLE public.deals (id uuid PRIMARY KEY, account_id uuid, sales_id uuid, segment text,
-        reference_number text, updated_at timestamptz, days_in_stage int);
-      CREATE TABLE public.wms_sync_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), event_type text,
-        reference_number text, wms_so_number text, payload jsonb, status text, created_at timestamptz DEFAULT now());
-      ${functionSql(auditSql, 'update_updated_at_column')}
-      ${functionSql(auditSql, 'audit_log_trigger')}
+    db = await createIncentiveDb(`
       INSERT INTO public.user_roles (user_id, system_role) VALUES
         ('${SUPER}','super_admin'), ('${SUPER2}','super_admin'), ('${STAFF}','staff'), ('${IBRAHIM}','staff');
       INSERT INTO public.profiles (user_id, full_name) VALUES ('${IBRAHIM}','Ibrahim'), ('${STAFF}','Deni'), ('${SUPER}','Deni');
@@ -69,7 +31,6 @@ describe('incentive ledger, RLS and seed', () => {
         ('${CORP_DEAL}','${CORP_ACC}','${STAFF}','B2B','REF-2'),
         ('${GOV_DEAL2}','${GOV_ACC}','${IBRAHIM}','B2G','REF-3');
     `);
-    await db.exec(incentiveSql);
     await db.exec(`UPDATE public.incentive_schemes SET status = 'active'`);
   }, 30000);
   afterAll(async () => { await db.close(); });
@@ -176,13 +137,11 @@ describe('incentive ledger, RLS and seed', () => {
   });
 
   it('moves events for a locked period into the current month, keeping event_at and the origin', async () => {
-    await db.exec(`INSERT INTO public.incentive_periods (scheme_id, period, status)
-      SELECT id, '2027-05', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027'`);
-    // Bulan berjalan (now) lebih awal dari 2027-05 saat test dijalankan → GREATEST memilih
-    // periode berikutnya yang paling dekat; simulasikan "bulan berjalan" = 2027-06 via now() palsu.
-    await db.exec(`CREATE OR REPLACE FUNCTION public.incentive_period_of(_ts timestamptz) RETURNS text
-      LANGUAGE sql STABLE AS $$ SELECT CASE WHEN _ts = now() THEN '2027-06'
-        ELSE to_char(_ts AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') END $$`);
+    await db.exec(`SELECT set_config('incentive.workflow','on',false);
+      INSERT INTO public.incentive_periods (scheme_id, period, status)
+      SELECT id, '2027-05', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027';
+      SELECT set_config('incentive.workflow','',false);`);
+    await setIncentiveNow(db, '2027-06-03T03:00:00Z');
     await asService(`
       SELECT public.incentive_record_so_approved('SO-LOCK','${GOV_DEAL2}',1000,NULL,true,'2027-05-15T03:00:00Z')`);
     const { rows } = await db.query<{ period: string; original_period: string; event_at: string; reason: string }>(`
@@ -192,13 +151,16 @@ describe('incentive ledger, RLS and seed', () => {
       reason: 'dipindah dari periode 2027-05 (status locked) ke 2027-06' });
 
     // Jika bulan berjalan juga sudah dikunci, event ditolak.
-    await db.exec(`INSERT INTO public.incentive_periods (scheme_id, period, status)
-      SELECT id, '2027-06', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027'`);
+    await db.exec(`SELECT set_config('incentive.workflow','on',false);
+      INSERT INTO public.incentive_periods (scheme_id, period, status)
+      SELECT id, '2027-06', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027';
+      SELECT set_config('incentive.workflow','',false);`);
     await expect(asService(`SELECT public.incentive_record_so_adjustment('SO-LOCK',2000,NULL,'2027-05-20T03:00:00Z')`))
       .rejects.toThrow(/sudah dikunci/);
-    await db.exec(`DELETE FROM public.incentive_periods WHERE period = '2027-06';
-      CREATE OR REPLACE FUNCTION public.incentive_period_of(_ts timestamptz) RETURNS text
-        LANGUAGE sql STABLE AS $$ SELECT to_char(_ts AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') $$`);
+    await db.exec(`SELECT set_config('incentive.workflow','on',false);
+      DELETE FROM public.incentive_periods WHERE period IN ('2027-05','2027-06');
+      SELECT set_config('incentive.workflow','',false);`);
+    await setIncentiveNow(db, null);
   });
 
   it('limits direct reads to super_admin and lets users see only their own access rows', async () => {

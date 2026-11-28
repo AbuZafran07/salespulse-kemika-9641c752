@@ -2,3 +2,5 @@
 - Deal timestamp and audit triggers compare complete rows excluding maintenance fields to distinguish housekeeping from business edits; this preserves incremental-update semantics without hiding genuine changes.
 - Database trigger regressions run the actual migration SQL in isolated PGlite fixtures; this verifies PostgreSQL behavior without modifying live business records.
 - MCP deal aging uses caller-visible stage_changed_at rather than restricted audit logs; expose the source and legacy approximation caveat so every role gets consistent aging without widening permissions.
+- Incentive tables are super_admin-only at the table level; other roles read through SECURITY DEFINER RPCs (get_incentive_sales_view) that omit fund, cap, raw rate, shares and all Warehouse data, so hiding menus is never the protection.
+- The incentive calculation exists twice — src/lib/incentive/calc.ts and SQL incentive_calc_month — and a PGlite test asserts both give identical rupiah on the mandatory cases; change them together.

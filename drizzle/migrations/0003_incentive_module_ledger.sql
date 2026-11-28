@@ -13,6 +13,12 @@ LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path TO 'public'
 AS $$ SELECT COALESCE(public.has_system_role(auth.uid(), 'super_admin'), false) $$;
 
+-- Jam bisnis modul insentif (bisa diganti di test).
+CREATE OR REPLACE FUNCTION public.incentive_now()
+RETURNS timestamptz
+LANGUAGE sql STABLE
+AS $$ SELECT now() $$;
+
 CREATE OR REPLACE FUNCTION public.incentive_period_of(_ts timestamptz)
 RETURNS text
 LANGUAGE sql STABLE
@@ -236,7 +242,7 @@ SET search_path TO 'public'
 AS $$
 DECLARE
   _status text;
-  _current text := public.incentive_period_of(now());
+  _current text := public.incentive_period_of(public.incentive_now());
 BEGIN
   NEW.period := public.incentive_period_of(NEW.event_at);
   NEW.original_period := NULL;
