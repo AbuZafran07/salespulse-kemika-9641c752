@@ -91,6 +91,7 @@ CREATE TABLE public.incentive_so_events (
   has_customer_po boolean NOT NULL DEFAULT false,
   event_at timestamptz NOT NULL,
   period text NOT NULL,
+  original_period text, -- terisi jika event dipindah dari periode yang sudah dikunci
   source text NOT NULL CHECK (source IN ('webhook','backfill','manual')),
   reason text,
   created_by uuid,
@@ -226,23 +227,36 @@ BEGIN
   END LOOP;
 END $$;
 
--- Ledger: isi kolom turunan dan tolak periode yang sudah dikunci.
+-- Ledger: isi kolom turunan. Event yang jatuh di periode yang sudah dikunci dipindah ke
+-- bulan berjalan (WIB); event_at tetap asli, periode asal disimpan di original_period.
 CREATE OR REPLACE FUNCTION public.incentive_so_events_before_insert()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path TO 'public'
 AS $$
-DECLARE _status text;
+DECLARE
+  _status text;
+  _current text := public.incentive_period_of(now());
 BEGIN
   NEW.period := public.incentive_period_of(NEW.event_at);
+  NEW.original_period := NULL;
   NEW.realisasi_incl_ppn := NEW.dpp + NEW.ppn;
   NEW.created_by := COALESCE(NEW.created_by, auth.uid());
   NEW.created_at := now();
+
   SELECT status INTO _status FROM public.incentive_periods
    WHERE scheme_id = NEW.scheme_id AND period = NEW.period;
   IF _status IS NOT NULL AND _status <> 'open' THEN
-    RAISE EXCEPTION 'Periode % sudah dikunci (status %); event ledger ditolak', NEW.period, _status
-      USING ERRCODE = 'check_violation';
+    NEW.original_period := NEW.period;
+    NEW.period := GREATEST(_current, NEW.period);
+    NEW.reason := concat_ws('; ', NEW.reason,
+      format('dipindah dari periode %s (status %s) ke %s', NEW.original_period, _status, NEW.period));
+    SELECT status INTO _status FROM public.incentive_periods
+     WHERE scheme_id = NEW.scheme_id AND period = NEW.period;
+    IF _status IS NOT NULL AND _status <> 'open' THEN
+      RAISE EXCEPTION 'Periode % dan bulan berjalan % sudah dikunci; event ledger ditolak',
+        NEW.original_period, NEW.period USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   RETURN NEW;
 END;

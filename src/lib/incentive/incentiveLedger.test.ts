@@ -175,12 +175,30 @@ describe('incentive ledger, RLS and seed', () => {
     await expect(db.exec(`TRUNCATE public.incentive_so_events`)).rejects.toThrow(/append-only/);
   });
 
-  it('rejects ledger events whose period is already locked', async () => {
+  it('moves events for a locked period into the current month, keeping event_at and the origin', async () => {
     await db.exec(`INSERT INTO public.incentive_periods (scheme_id, period, status)
       SELECT id, '2027-05', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027'`);
-    await expect(asService(`
-      SELECT public.incentive_record_so_approved('SO-LOCK','${GOV_DEAL2}',1000,NULL,true,'2027-05-15T03:00:00Z')`))
+    // Bulan berjalan (now) lebih awal dari 2027-05 saat test dijalankan → GREATEST memilih
+    // periode berikutnya yang paling dekat; simulasikan "bulan berjalan" = 2027-06 via now() palsu.
+    await db.exec(`CREATE OR REPLACE FUNCTION public.incentive_period_of(_ts timestamptz) RETURNS text
+      LANGUAGE sql STABLE AS $$ SELECT CASE WHEN _ts = now() THEN '2027-06'
+        ELSE to_char(_ts AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') END $$`);
+    await asService(`
+      SELECT public.incentive_record_so_approved('SO-LOCK','${GOV_DEAL2}',1000,NULL,true,'2027-05-15T03:00:00Z')`);
+    const { rows } = await db.query<{ period: string; original_period: string; event_at: string; reason: string }>(`
+      SELECT period, original_period, to_char(event_at AT TIME ZONE 'UTC','YYYY-MM-DD') event_at, reason
+        FROM public.incentive_so_events WHERE so_number = 'SO-LOCK'`);
+    expect(rows[0]).toEqual({ period: '2027-06', original_period: '2027-05', event_at: '2027-05-15',
+      reason: 'dipindah dari periode 2027-05 (status locked) ke 2027-06' });
+
+    // Jika bulan berjalan juga sudah dikunci, event ditolak.
+    await db.exec(`INSERT INTO public.incentive_periods (scheme_id, period, status)
+      SELECT id, '2027-06', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027'`);
+    await expect(asService(`SELECT public.incentive_record_so_adjustment('SO-LOCK',2000,NULL,'2027-05-20T03:00:00Z')`))
       .rejects.toThrow(/sudah dikunci/);
+    await db.exec(`DELETE FROM public.incentive_periods WHERE period = '2027-06';
+      CREATE OR REPLACE FUNCTION public.incentive_period_of(_ts timestamptz) RETURNS text
+        LANGUAGE sql STABLE AS $$ SELECT to_char(_ts AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') $$`);
   });
 
   it('limits direct reads to super_admin and lets users see only their own access rows', async () => {
