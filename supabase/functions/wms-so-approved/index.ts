@@ -16,6 +16,7 @@
 //   "tax_amount": 27489,                      // opsional — nominal PPN
 //   "shipping_cost": 0,                       // opsional — biaya pengantaran
 //   "customer_po": "SPK/123/2026",            // opsional, No. PO dari customer
+//   "approved_at": "2027-02-01T09:15:00+07:00", // opsional — waktu SO pertama kali approved (ledger insentif)
 //   "customer_name": "PT ABCD EFGH",          // opsional — tidak dipakai untuk overwrite nama akun
 //   "items": [
 //     {
@@ -62,6 +63,7 @@ interface Payload {
   tax_amount?: number;      // nominal PPN (opsional, untuk info)
   shipping_cost?: number;   // biaya pengantaran (opsional, untuk info)
   customer_po?: string;
+  approved_at?: string;     // ISO timestamptz — dipakai sebagai event_at ledger insentif
   customer_name?: string;   // hanya dicatat di log, tidak overwrite accounts.name
   items?: WmsItem[];
   dry_run?: boolean;        // jika true → preview saja, TIDAK ada perubahan ke DB
@@ -157,6 +159,9 @@ Deno.serve(async (req) => {
           }
         });
       }
+    }
+    if (body.approved_at !== undefined && (typeof body.approved_at !== "string" || isNaN(Date.parse(body.approved_at)))) {
+      errs.push("approved_at harus ISO timestamp");
     }
     if (errs.length) return jsonError(400, errs.join("; "));
 
@@ -371,7 +376,7 @@ Deno.serve(async (req) => {
           // fallback ke data WMS payload
           product_name: master?.name ?? it.product_name!.trim(),
           category: (it.category ?? "").trim(),
-          unit: master?.unit ?? (it.unit ?? "pcs").trim() || "pcs",
+          unit: master?.unit ?? ((it.unit ?? "pcs").trim() || "pcs"),
           qty: Math.floor(it.qty!),
           price_per_unit: it.price_per_unit!,
           discount_pct: discPct,
@@ -425,10 +430,39 @@ Deno.serve(async (req) => {
       });
     }
 
-    await markLog(supabase, logId, "processed", null);
+    // 8. Ledger insentif (append-only). Gagal di sini tidak membatalkan sinkron deal;
+    //    errornya dicatat di wms_sync_log agar bisa dikoreksi manual / via backfill.
+    //    DPP = subtotal sebelum PPN & shipping. Jika WMS hanya mengirim grand_total,
+    //    DPP diturunkan dari grand_total − tax − shipping (butuh tax_amount).
+    const ledgerDpp = valueSource !== "grand_total_fallback"
+      ? newValue
+      : (typeof body.tax_amount === "number"
+          ? newValue - body.tax_amount - (body.shipping_cost ?? 0)
+          : null);
+    let incentive: unknown = { status: "skipped", reason: "DPP tidak diketahui (kirim subtotal_gross)" };
+    let incentiveErr: string | null = null;
+    if (ledgerDpp !== null) {
+      const { data: ledgerRes, error: ledgerErr } = await supabase.rpc("incentive_record_so_approved", {
+        _so_number: soNum,
+        _deal_id: deal.id,
+        _dpp: ledgerDpp,
+        _ppn: typeof body.tax_amount === "number" ? body.tax_amount : null,
+        _has_customer_po: Boolean(customerPo),
+        _event_at: body.approved_at ? new Date(body.approved_at).toISOString() : null,
+        _source: "webhook",
+        _reason: null,
+      });
+      incentive = ledgerRes;
+      if (ledgerErr) incentiveErr = `incentive ledger: ${ledgerErr.message}`;
+    } else {
+      incentiveErr = "incentive ledger: DPP tidak diketahui (subtotal_gross / tax_amount tidak dikirim)";
+    }
+
+    await markLog(supabase, logId, "processed", incentiveErr);
     return new Response(
       JSON.stringify({
         status: "synced",
+        incentive,
         deal_id: deal.id,
         reference_number: refNum,
         wms_so_number: soNum,

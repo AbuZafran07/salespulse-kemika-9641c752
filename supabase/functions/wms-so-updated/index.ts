@@ -11,6 +11,8 @@
 //   "reference_number": "REF-DSP-2026-0001",  // opsional, fallback identifier
 //   "so_date": "2026-04-22",                  // opsional (YYYY-MM-DD)
 //   "total_value": 70000000,                  // opsional (number >= 0)
+//   "subtotal_gross": 70000000,               // opsional, DPP (diutamakan)
+//   "tax_amount": 7700000,                    // opsional, PPN; dihitung dari ppn_rate jika tidak ada
 //   "customer_po": "SPK/124/2026",            // opsional, No. PO/SP/SPK customer
 //   "customer_name": "PT ABCD EFGH",          // opsional, untuk koreksi nama
 //   "items": [ ... ]                          // opsional, kalau dikirim REPLACE total deal_products
@@ -41,6 +43,8 @@ interface Payload {
   reference_number?: string;
   so_date?: string;
   total_value?: number;
+  subtotal_gross?: number;
+  tax_amount?: number;
   customer_po?: string;
   customer_name?: string;
   items?: WmsItem[];
@@ -157,8 +161,8 @@ Deno.serve(async (req) => {
         const disc  = it.discount_rp ?? (gross * (it.discount_pct ?? 0) / 100);
         return s + gross - disc;
       }, 0);
-    } else if (typeof (body as any).subtotal_gross === "number") {
-      newValue = (body as any).subtotal_gross;
+    } else if (typeof body.subtotal_gross === "number") {
+      newValue = body.subtotal_gross;
     } else if (typeof body.total_value === "number") {
       newValue = body.total_value;
     }
@@ -220,7 +224,7 @@ Deno.serve(async (req) => {
           deal_id: deal!.id,
           product_name: master?.name ?? it.product_name!.trim(),
           category: (it.category ?? "").trim(),
-          unit: master?.unit ?? (it.unit ?? "pcs").trim() || "pcs",
+          unit: master?.unit ?? ((it.unit ?? "pcs").trim() || "pcs"),
           qty: Math.floor(it.qty!),
           price_per_unit: it.price_per_unit!,
           discount_pct: discPct,
@@ -263,10 +267,31 @@ Deno.serve(async (req) => {
       });
     }
 
-    await markLog(supabase, logId, "processed", null);
+    // Ledger insentif: hanya jika WMS mengirim nilai. Selisih dicatat di bulan berjalan
+    // (event_at = sekarang); perubahan so_date tidak memindahkan SO ke bulan lain.
+    const valueSent = hasItems || typeof body.subtotal_gross === "number" || typeof body.total_value === "number";
+    let incentive: unknown = { status: "skipped", reason: "nilai tidak dikirim" };
+    let incentiveErr: string | null = null;
+    if (valueSent) {
+      const { data: ledgerRes, error: ledgerErr } = await supabase.rpc("incentive_record_so_adjustment", {
+        _so_number: soNum,
+        // DPP resmi dari WMS diutamakan; jumlah item hanya bila subtotal tidak dikirim.
+        _new_dpp: typeof body.subtotal_gross === "number" ? body.subtotal_gross
+          : typeof body.total_value === "number" ? body.total_value : newValue,
+        _new_ppn: typeof body.tax_amount === "number" ? body.tax_amount : null,
+        _event_at: now,
+        _source: "webhook",
+        _reason: `wms-so-updated log ${logId ?? "-"}`,
+      });
+      incentive = ledgerRes;
+      if (ledgerErr) incentiveErr = `incentive ledger: ${ledgerErr.message}`;
+    }
+
+    await markLog(supabase, logId, "processed", incentiveErr);
     return new Response(
       JSON.stringify({
         status: "updated",
+        incentive,
         deal_id: deal.id,
         wms_so_number: soNum,
         old_value: oldValue,

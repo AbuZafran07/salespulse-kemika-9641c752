@@ -34,6 +34,7 @@ import StatementReport from "./pages/StatementReport";
 import DownloadManager from "./pages/DownloadManager";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
+import Incentive from "./pages/Incentive";
 import NotFound from "./pages/NotFound";
 import OAuthConsent from "./pages/OAuthConsent";
 import { Loader2 } from "lucide-react";
@@ -72,6 +73,7 @@ function ProtectedRoutes() {
           <Route path="/revenue" element={<Revenue />} />
           <Route path="/products" element={<Products />} />
           <Route path="/ar-cashflow" element={<ARCashflow />} />
+          <Route path="/incentive" element={<Incentive />} />
           <Route path="/profile" element={<MyProfile />} />
           <Route path="/profile/:userId" element={<ProfilePage />} />
           <Route path="/accounts" element={<AccountManagement />} />

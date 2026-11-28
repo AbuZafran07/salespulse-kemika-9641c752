@@ -22,6 +22,20 @@
       "when": 1792380516673,
       "tag": "0002_keep_deal_housekeeping_out_of_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795840428819,
+      "tag": "0003_incentive_module_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795846360288,
+      "tag": "0004_incentive_calc_and_workflow",
+      "breakpoints": true
     }
   ]
 }

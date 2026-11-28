@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, User, Users, PieChart, TrendingUp, DollarSign,
   Package, CreditCard, Settings, ChevronDown, BarChart3, Target, Activity, GitBranch, Building2,
-  Database, UserCog, ClipboardList, Trash2, Bell, FileText, Download
+  Database, UserCog, ClipboardList, Trash2, Bell, FileText, Download, Award
 } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useAppContext } from '@/context/AppContext';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/badge';
+import { incentiveApi } from '@/lib/incentive/api';
 
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent,
@@ -76,6 +77,14 @@ export function AppSidebar() {
   const isReportActiveExt = isReportActive || location.pathname === '/reports/quotations';
 
   const [pendingDeletions, setPendingDeletions] = useState(0);
+  // Menu Insentif: super_admin atau user yang punya baris di incentive_access.
+  // Ini hanya soal tampilan menu; datanya tetap dilindungi RLS/RPC.
+  const [hasIncentiveAccess, setHasIncentiveAccess] = useState(false);
+  useEffect(() => {
+    if (isSuperAdmin) { setHasIncentiveAccess(true); return; }
+    if (!currentUser?.id) return;
+    incentiveApi.hasOwnAccess(currentUser.id).then(setHasIncentiveAccess).catch(() => setHasIncentiveAccess(false));
+  }, [isSuperAdmin, currentUser?.id]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -101,7 +110,10 @@ export function AppSidebar() {
     return true;
   });
 
-  const visibleNav = navItems.filter(item => {
+  const visibleNav = [
+    ...navItems,
+    ...(hasIncentiveAccess ? [{ title: 'Insentif', url: '/incentive', icon: Award }] : []),
+  ].filter(item => {
     if (item.url === '/team-performance' && !hasTeam) return false;
     return true;
   });
