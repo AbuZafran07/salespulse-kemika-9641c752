@@ -401,6 +401,607 @@ export type Database = {
         }
         Relationships: []
       }
+      incentive_access: {
+        Row: {
+          can_approve: boolean
+          can_hr_check: boolean
+          can_lock: boolean
+          can_submit: boolean
+          can_verify: boolean
+          created_at: string
+          granted_by: string | null
+          id: string
+          scheme_id: string | null
+          updated_at: string
+          user_id: string
+          view_level: string
+        }
+        Insert: {
+          can_approve?: boolean
+          can_hr_check?: boolean
+          can_lock?: boolean
+          can_submit?: boolean
+          can_verify?: boolean
+          created_at?: string
+          granted_by?: string | null
+          id?: string
+          scheme_id?: string | null
+          updated_at?: string
+          user_id: string
+          view_level?: string
+        }
+        Update: {
+          can_approve?: boolean
+          can_hr_check?: boolean
+          can_lock?: boolean
+          can_submit?: boolean
+          can_verify?: boolean
+          created_at?: string
+          granted_by?: string | null
+          id?: string
+          scheme_id?: string | null
+          updated_at?: string
+          user_id?: string
+          view_level?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_access_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_annual_kpi: {
+        Row: {
+          allocation: number
+          created_at: string
+          id: string
+          kpi_score: number | null
+          paid_amount: number
+          participant_id: string
+          scheme_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          allocation?: number
+          created_at?: string
+          id?: string
+          kpi_score?: number | null
+          paid_amount?: number
+          participant_id: string
+          scheme_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          allocation?: number
+          created_at?: string
+          id?: string
+          kpi_score?: number | null
+          paid_amount?: number
+          participant_id?: string
+          scheme_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_annual_kpi_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incentive_annual_kpi_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_monthly_targets: {
+        Row: {
+          created_at: string
+          id: string
+          period: string
+          scheme_id: string
+          target_incl_ppn: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          period: string
+          scheme_id: string
+          target_incl_ppn: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          period?: string
+          scheme_id?: string
+          target_incl_ppn?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_monthly_targets_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_participants: {
+        Row: {
+          active_from: string | null
+          active_to: string | null
+          created_at: string
+          id: string
+          kpi_share: number
+          person_name: string
+          role_label: string
+          scheme_id: string
+          share_in_team: number
+          team: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          active_from?: string | null
+          active_to?: string | null
+          created_at?: string
+          id?: string
+          kpi_share?: number
+          person_name: string
+          role_label: string
+          scheme_id: string
+          share_in_team?: number
+          team: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          active_from?: string | null
+          active_to?: string | null
+          created_at?: string
+          id?: string
+          kpi_share?: number
+          person_name?: string
+          role_label?: string
+          scheme_id?: string
+          share_in_team?: number
+          team?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_participants_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_period_results: {
+        Row: {
+          achievement: number
+          cap_cut: number
+          created_at: string
+          dpp: number
+          fund: number
+          id: string
+          kpi_held: number
+          monthly_part: number
+          period_id: string
+          rate: number
+          realisasi_incl_ppn: number
+          sales_team_amount: number
+          updated_at: string
+          warehouse_team_amount: number
+        }
+        Insert: {
+          achievement?: number
+          cap_cut?: number
+          created_at?: string
+          dpp?: number
+          fund?: number
+          id?: string
+          kpi_held?: number
+          monthly_part?: number
+          period_id: string
+          rate?: number
+          realisasi_incl_ppn?: number
+          sales_team_amount?: number
+          updated_at?: string
+          warehouse_team_amount?: number
+        }
+        Update: {
+          achievement?: number
+          cap_cut?: number
+          created_at?: string
+          dpp?: number
+          fund?: number
+          id?: string
+          kpi_held?: number
+          monthly_part?: number
+          period_id?: string
+          rate?: number
+          realisasi_incl_ppn?: number
+          sales_team_amount?: number
+          updated_at?: string
+          warehouse_team_amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_period_results_period_id_fkey"
+            columns: ["period_id"]
+            isOneToOne: true
+            referencedRelation: "incentive_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_periods: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          gugur_at?: string | null
+          gugur_reason?: string | null
+          hr_checked_at?: string | null
+          hr_checked_by?: string | null
+          id?: string
+          locked_at?: string | null
+          locked_by?: string | null
+          paid_at?: string | null
+          paid_by?: string | null
+          period: string
+          scheme_id: string
+          status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
+          updated_at?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          gugur_at?: string | null
+          gugur_reason?: string | null
+          hr_checked_at?: string | null
+          hr_checked_by?: string | null
+          id?: string
+          locked_at?: string | null
+          locked_by?: string | null
+          paid_at?: string | null
+          paid_by?: string | null
+          period?: string
+          scheme_id?: string
+          status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
+          updated_at?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_periods_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_person_results: {
+        Row: {
+          created_at: string
+          eligible: boolean
+          final_amount: number
+          gross_amount: number
+          id: string
+          ineligible_reason: string | null
+          participant_id: string
+          period_id: string
+          prorata_factor: number
+          team: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          eligible?: boolean
+          final_amount?: number
+          gross_amount?: number
+          id?: string
+          ineligible_reason?: string | null
+          participant_id: string
+          period_id: string
+          prorata_factor?: number
+          team: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          eligible?: boolean
+          final_amount?: number
+          gross_amount?: number
+          id?: string
+          ineligible_reason?: string | null
+          participant_id?: string
+          period_id?: string
+          prorata_factor?: number
+          team?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_person_results_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incentive_person_results_period_id_fkey"
+            columns: ["period_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_rate_tiers: {
+        Row: {
+          created_at: string
+          id: string
+          min_achievement: number
+          rate: number
+          scheme_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          min_achievement: number
+          rate: number
+          scheme_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          min_achievement?: number
+          rate?: number
+          scheme_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_rate_tiers_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_schemes: {
+        Row: {
+          annual_target: number
+          cap_pct: number
+          code: string
+          created_at: string
+          effective_from: string
+          effective_to: string
+          has_warehouse_share: boolean
+          id: string
+          kpi_threshold: number
+          monthly_portion: number
+          ppn_rate: number
+          sales_team_share: number
+          segment: string
+          status: string
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          annual_target: number
+          cap_pct?: number
+          code: string
+          created_at?: string
+          effective_from: string
+          effective_to: string
+          has_warehouse_share?: boolean
+          id?: string
+          kpi_threshold?: number
+          monthly_portion?: number
+          ppn_rate?: number
+          sales_team_share?: number
+          segment: string
+          status?: string
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          annual_target?: number
+          cap_pct?: number
+          code?: string
+          created_at?: string
+          effective_from?: string
+          effective_to?: string
+          has_warehouse_share?: boolean
+          id?: string
+          kpi_threshold?: number
+          monthly_portion?: number
+          ppn_rate?: number
+          sales_team_share?: number
+          segment?: string
+          status?: string
+          updated_at?: string
+          year?: number
+        }
+        Relationships: []
+      }
+      incentive_so_events: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          deal_id: string | null
+          dpp: number
+          event_at: string
+          event_type: string
+          has_customer_po: boolean
+          id: string
+          original_period: string | null
+          period: string
+          ppn: number
+          realisasi_incl_ppn: number
+          reason: string | null
+          sales_id: string | null
+          scheme_id: string
+          segment: string | null
+          so_number: string | null
+          source: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          deal_id?: string | null
+          dpp: number
+          event_at: string
+          event_type: string
+          has_customer_po?: boolean
+          id?: string
+          original_period?: string | null
+          period: string
+          ppn?: number
+          realisasi_incl_ppn: number
+          reason?: string | null
+          sales_id?: string | null
+          scheme_id: string
+          segment?: string | null
+          so_number?: string | null
+          source: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          deal_id?: string | null
+          dpp?: number
+          event_at?: string
+          event_type?: string
+          has_customer_po?: boolean
+          id?: string
+          original_period?: string | null
+          period?: string
+          ppn?: number
+          realisasi_incl_ppn?: number
+          reason?: string | null
+          sales_id?: string | null
+          scheme_id?: string
+          segment?: string | null
+          so_number?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_so_events_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incentive_warehouse_kpi: {
+        Row: {
+          components: Json
+          created_at: string
+          held_amount: number
+          id: string
+          input_by: string | null
+          payout_pct: number | null
+          period: string
+          scheme_id: string
+          score: number | null
+          source: string
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          components?: Json
+          created_at?: string
+          held_amount?: number
+          id?: string
+          input_by?: string | null
+          payout_pct?: number | null
+          period: string
+          scheme_id: string
+          score?: number | null
+          source?: string
+          updated_at?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          components?: Json
+          created_at?: string
+          held_amount?: number
+          id?: string
+          input_by?: string | null
+          payout_pct?: number | null
+          period?: string
+          scheme_id?: string
+          score?: number | null
+          source?: string
+          updated_at?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_warehouse_kpi_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_integrity_runs: {
         Row: {
           alerted: boolean
@@ -1648,6 +2249,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_manual_incentive_adjustment: {
+        Args: {
+          _dpp: number
+          _has_customer_po?: boolean
+          _ppn?: number
+          _reason: string
+          _sales_id?: string
+          _scheme_id: string
+          _so_number?: string
+        }
+        Returns: string
+      }
       can_manage_accounts: { Args: { _user_id: string }; Returns: boolean }
       generate_deal_reference_number: {
         Args: { _sales_id: string; _year: number }
@@ -1765,6 +2378,51 @@ export type Database = {
         Args: { _current_month: number; _current_year: number }
         Returns: Json
       }
+      get_incentive_admin_summary: {
+        Args: { _scheme_id: string }
+        Returns: {
+          achievement: number
+          cap_cut: number
+          cap_used_before: number
+          dpp: number
+          fund: number
+          ineligible_realisasi: number
+          is_snapshot: boolean
+          kpi_held: number
+          monthly_part: number
+          period: string
+          rate: number
+          realisasi_incl_ppn: number
+          sales_team_amount: number
+          status: string
+          target_incl_ppn: number
+          warehouse_team_amount: number
+          wh_held_amount: number
+          wh_payout_pct: number
+          wh_score: number
+        }[]
+      }
+      get_incentive_sales_view: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: Json
+      }
+      get_my_incentive_schemes: {
+        Args: never
+        Returns: {
+          can_approve: boolean
+          can_hr_check: boolean
+          can_lock: boolean
+          can_submit: boolean
+          can_verify: boolean
+          code: string
+          is_super_admin: boolean
+          scheme_id: string
+          segment: string
+          status: string
+          view_level: string
+          year: number
+        }[]
+      }
       get_next_customer_id: { Args: { _year: number }; Returns: string }
       get_realtime_activities_for_user: {
         Args: { _limit?: number }
@@ -1843,6 +2501,369 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      incentive_approve_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_backfill_from_wms_log: {
+        Args: { _from?: string }
+        Returns: Json
+      }
+      incentive_calc_annual_kpi: { Args: { _scheme_id: string }; Returns: Json }
+      incentive_calc_month: {
+        Args: {
+          _cum_before: number
+          _dpp: number
+          _realisasi: number
+          _scheme_id: string
+          _target: number
+        }
+        Returns: Record<string, unknown>
+      }
+      incentive_clone_scheme: {
+        Args: { _code: string; _effective_from: string; _scheme_id: string }
+        Returns: string
+      }
+      incentive_compute_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          achievement: number
+          cap_cut: number
+          cap_used_before: number
+          dpp: number
+          fund: number
+          ineligible_realisasi: number
+          is_snapshot: boolean
+          kpi_held: number
+          monthly_part: number
+          next_min_achievement: number
+          next_remaining_rp: number
+          period: string
+          rate: number
+          realisasi_incl_ppn: number
+          sales_team_amount: number
+          target_incl_ppn: number
+          warehouse_team_amount: number
+        }[]
+      }
+      incentive_dpp_from_payload: { Args: { _p: Json }; Returns: number }
+      incentive_ensure_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_find_scheme: {
+        Args: { _at: string; _segment: string }
+        Returns: string
+      }
+      incentive_has_perm: {
+        Args: { _perm: string; _scheme_id: string }
+        Returns: boolean
+      }
+      incentive_hr_check_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_is_super_admin: { Args: never; Returns: boolean }
+      incentive_lock_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_mark_gugur: { Args: never; Returns: number }
+      incentive_mark_paid: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_next_month_day: {
+        Args: { _day: number; _period: string }
+        Returns: string
+      }
+      incentive_now: { Args: never; Returns: string }
+      incentive_period_of: { Args: { _ts: string }; Returns: string }
+      incentive_record_so_adjustment: {
+        Args: {
+          _event_at?: string
+          _new_dpp: number
+          _new_ppn?: number
+          _reason?: string
+          _so_number: string
+          _source?: string
+        }
+        Returns: Json
+      }
+      incentive_record_so_approved: {
+        Args: {
+          _deal_id: string
+          _dpp: number
+          _event_at?: string
+          _has_customer_po?: boolean
+          _ppn?: number
+          _reason?: string
+          _so_number: string
+          _source?: string
+        }
+        Returns: Json
+      }
+      incentive_record_so_cancel: {
+        Args: {
+          _event_at?: string
+          _reason?: string
+          _so_number: string
+          _source?: string
+        }
+        Returns: Json
+      }
+      incentive_require_perm: {
+        Args: { _perm: string; _scheme_id: string }
+        Returns: undefined
+      }
+      incentive_set_person_result: {
+        Args: {
+          _eligible: boolean
+          _ineligible_reason?: string
+          _person_result_id: string
+          _prorata_factor?: number
+        }
+        Returns: {
+          created_at: string
+          eligible: boolean
+          final_amount: number
+          gross_amount: number
+          id: string
+          ineligible_reason: string | null
+          participant_id: string
+          period_id: string
+          prorata_factor: number
+          team: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_person_results"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_set_warehouse_kpi: {
+        Args: { _components: number[]; _period: string; _scheme_id: string }
+        Returns: {
+          components: Json
+          created_at: string
+          held_amount: number
+          id: string
+          input_by: string | null
+          payout_pct: number | null
+          period: string
+          scheme_id: string
+          score: number | null
+          source: string
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_warehouse_kpi"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_submit_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      incentive_verify_period: {
+        Args: { _period: string; _scheme_id: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          gugur_at: string | null
+          gugur_reason: string | null
+          hr_checked_at: string | null
+          hr_checked_by: string | null
+          id: string
+          locked_at: string | null
+          locked_by: string | null
+          paid_at: string | null
+          paid_by: string | null
+          period: string
+          scheme_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incentive_periods"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       is_active_app_user: { Args: never; Returns: boolean }
       is_supervisor_of: {

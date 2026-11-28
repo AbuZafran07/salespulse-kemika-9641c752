@@ -1,0 +1,1 @@
+-- Penanda: menjalankan migrasi 0003 & 0004 yang tertunda. Tidak ada perubahan skema.
