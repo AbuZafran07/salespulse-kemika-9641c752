@@ -38,6 +38,11 @@ const TABLE_LABELS: Record<string, string> = {
   units: 'Satuan Unit',
   profiles: 'Profil User',
   user_roles: 'User Roles',
+  incentive_export_log: 'Ekspor Insentif',
+  incentive_periods: 'Periode Insentif',
+  incentive_access: 'Akses Insentif',
+  incentive_so_events: 'Ledger SO Insentif',
+  incentive_schemes: 'Skema Insentif',
 };
 
 const ACTION_COLORS: Record<string, string> = {

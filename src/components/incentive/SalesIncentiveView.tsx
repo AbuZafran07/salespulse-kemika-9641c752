@@ -128,14 +128,14 @@ export function SalesIncentiveView({ schemeId, period }: { schemeId: string; per
       <StatusCard v={v} pending={action.isPending} onAction={(a) => action.mutate(a)} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-        <KPICard label="Target Bulan" value={rp(v.target_incl_ppn)} icon={Target} autoFitText tooltip="Target bulan ini, termasuk PPN." />
-        <KPICard label="Realisasi" value={rp(v.realisasi_incl_ppn)} icon={TrendingUp} autoFitText
+        <KPICard label="Target Bulan" value={rp(v.target_incl_ppn)} icon={Target} autoFitText className="bg-gradient-to-br from-indigo-600 to-indigo-500" tooltip="Target bulan ini, termasuk PPN." />
+        <KPICard label="Realisasi" value={rp(v.realisasi_incl_ppn)} icon={TrendingUp} autoFitText className="bg-gradient-to-br from-teal-600 to-teal-500"
           tooltip="Nilai SO yang disetujui di bulan ini (termasuk PPN), sudah termasuk koreksi dan pembatalan." />
-        <KPICard label="Pencapaian" value={pct(v.achievement)} icon={Percent}
+        <KPICard label="Pencapaian" value={pct(v.achievement)} icon={Percent} className="bg-gradient-to-br from-sky-600 to-sky-500"
           status={v.achievement >= 1 ? 'green' : v.achievement >= 0.8 ? 'yellow' : 'red'} />
-        <KPICard label="Tarif Bersih Tim Sales" value={ratePct(v.net_sales_rate)} icon={Percent}
+        <KPICard label="Tarif Bersih Tim Sales" value={ratePct(v.net_sales_rate)} icon={Percent} className="bg-gradient-to-br from-violet-600 to-violet-500"
           tooltip="Persentase dari DPP yang menjadi insentif bulanan tim Sales pada range saat ini." />
-        <KPICard label={v.is_snapshot ? 'Insentif Tim Sales' : 'Estimasi Insentif Tim'} value={rp(v.sales_team_amount)} icon={Wallet} autoFitText
+        <KPICard label={v.is_snapshot ? 'Insentif Tim Sales' : 'Estimasi Insentif Tim'} value={rp(v.sales_team_amount)} icon={Wallet} autoFitText className="bg-gradient-to-br from-emerald-600 to-emerald-500"
           tooltip={v.is_snapshot ? 'Angka final saat periode dikunci.' : 'Estimasi berjalan; angka final ditetapkan saat periode dikunci.'} />
       </div>
 

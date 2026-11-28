@@ -36,12 +36,12 @@ export function AdminSummary({ scheme }: { scheme: SchemeRow }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KPICard label="Atap Tahunan" value={rp(capTotal(params))} icon={Landmark} autoFitText
+        <KPICard label="Atap Tahunan" value={rp(capTotal(params))} icon={Landmark} autoFitText className="bg-gradient-to-br from-slate-700 to-slate-600"
           tooltip={`${pct(scheme.cap_pct, 2)} × target tahunan ${rp(scheme.annual_target)}`} />
-        <KPICard label="Atap Bagian Bulanan" value={rp(capMonthly(params))} icon={ShieldAlert} autoFitText
+        <KPICard label="Atap Bagian Bulanan" value={rp(capMonthly(params))} icon={ShieldAlert} autoFitText className="bg-gradient-to-br from-slate-700 to-slate-600"
           tooltip={`Terpakai ${rp(monthlyUsed)} (${pct(capMonthly(params) ? monthlyUsed / capMonthly(params) : 0)})`} />
-        <KPICard label="Total Dana" value={rp(total('fund'))} icon={Wallet} autoFitText />
-        <KPICard label="KPI Ditahan" value={rp(total('kpi_held'))} icon={PiggyBank} autoFitText tooltip="Akumulasi dana KPI akhir tahun." />
+        <KPICard label="Total Dana" value={rp(total('fund'))} icon={Wallet} autoFitText className="bg-gradient-to-br from-emerald-600 to-emerald-500" />
+        <KPICard label="KPI Ditahan" value={rp(total('kpi_held'))} icon={PiggyBank} autoFitText className="bg-gradient-to-br from-amber-500 to-amber-400" tooltip="Akumulasi dana KPI akhir tahun." />
       </div>
 
       <Card>

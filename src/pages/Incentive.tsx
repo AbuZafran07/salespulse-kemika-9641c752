@@ -14,6 +14,7 @@ import { PeriodPanel } from '@/components/incentive/admin/PeriodPanel';
 import { SchemeSettings } from '@/components/incentive/admin/SchemeSettings';
 import { AccessPanel } from '@/components/incentive/admin/AccessPanel';
 import { AnnualKpiPanel } from '@/components/incentive/admin/AnnualKpiPanel';
+import { IncentiveExportMenu } from '@/components/incentive/IncentiveExportMenu';
 
 const defaultPeriod = (year: number) => {
   const now = currentPeriodWib();
@@ -66,6 +67,7 @@ export default function Incentive() {
             <SelectTrigger className="w-44"><SelectValue placeholder="Bulan" /></SelectTrigger>
             <SelectContent>{periods.map((p) => <SelectItem key={p} value={p}>{periodLabel(p)}</SelectItem>)}</SelectContent>
           </Select>
+          <IncentiveExportMenu schemeId={schemeId} period={period} isSuperAdmin={isSuperAdmin} schemeRow={schemeRow} />
         </div>
       </div>
 
