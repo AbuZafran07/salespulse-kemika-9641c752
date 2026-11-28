@@ -55,6 +55,9 @@ Deno.serve(async (req) => {
     const refNum = body.reference_number?.trim() ?? null;
     const reason = (body.reason ?? "").trim() || "Deleted from WMS";
     const now = new Date().toISOString();
+    const deletedAt = body.deleted_at && !isNaN(Date.parse(body.deleted_at))
+      ? new Date(body.deleted_at).toISOString()
+      : now;
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
@@ -69,6 +72,16 @@ Deno.serve(async (req) => {
       status: "received",
     }).select("id").single();
     const logId = logRow?.id ?? null;
+
+    // Ledger insentif: catat minus nilai bersih SO. Berdasarkan so_number, tidak bergantung
+    // pada status deal, dan idempoten (pemanggilan ulang menghasilkan 'already_zero').
+    const { data: incentive, error: incentiveErr } = await supabase.rpc("incentive_record_so_cancel", {
+      _so_number: soNum,
+      _event_at: deletedAt,
+      _source: "webhook",
+      _reason: `wms-so-deleted: ${reason}`,
+    });
+    if (incentiveErr) console.error("incentive ledger:", incentiveErr.message);
 
     type DealRow = { id: string; sales_id: string; name: string; stage: string; po_number: string | null };
     let deal: DealRow | null = null;
@@ -133,10 +146,11 @@ Deno.serve(async (req) => {
       reference_type: "deal",
     });
 
-    await markLog(supabase, logId, "processed", null);
+    await markLog(supabase, logId, "processed", incentiveErr ? `incentive ledger: ${incentiveErr.message}` : null);
     return new Response(
       JSON.stringify({
         status: "cleared",
+        incentive,
         deal_id: deal.id,
         wms_so_number: soNum,
         previous_stage: stageNow,
