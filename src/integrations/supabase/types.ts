@@ -505,6 +505,56 @@ export type Database = {
           },
         ]
       }
+      incentive_export_log: {
+        Row: {
+          created_at: string
+          doc_type: string
+          file_format: string
+          file_name: string
+          id: string
+          period: string | null
+          record_count: number
+          scheme_code: string | null
+          scheme_id: string | null
+          user_id: string
+          variant: string
+        }
+        Insert: {
+          created_at?: string
+          doc_type: string
+          file_format: string
+          file_name: string
+          id?: string
+          period?: string | null
+          record_count?: number
+          scheme_code?: string | null
+          scheme_id?: string | null
+          user_id: string
+          variant?: string
+        }
+        Update: {
+          created_at?: string
+          doc_type?: string
+          file_format?: string
+          file_name?: string
+          id?: string
+          period?: string | null
+          record_count?: number
+          scheme_code?: string | null
+          scheme_id?: string | null
+          user_id?: string
+          variant?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incentive_export_log_scheme_id_fkey"
+            columns: ["scheme_id"]
+            isOneToOne: false
+            referencedRelation: "incentive_schemes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incentive_monthly_targets: {
         Row: {
           created_at: string
@@ -2869,6 +2919,18 @@ export type Database = {
       is_supervisor_of: {
         Args: { _supervisor_user_id: string; _target_user_id: string }
         Returns: boolean
+      }
+      log_incentive_export: {
+        Args: {
+          _doc_type: string
+          _file_format: string
+          _file_name: string
+          _period: string
+          _record_count?: number
+          _scheme_id: string
+          _variant: string
+        }
+        Returns: string
       }
       refresh_deal_days_in_stage: { Args: never; Returns: number }
     }
