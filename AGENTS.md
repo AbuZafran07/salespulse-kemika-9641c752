@@ -4,3 +4,4 @@
 - MCP deal aging uses caller-visible stage_changed_at rather than restricted audit logs; expose the source and legacy approximation caveat so every role gets consistent aging without widening permissions.
 - Incentive tables are super_admin-only at the table level; other roles read through SECURITY DEFINER RPCs (get_incentive_sales_view) that omit fund, cap, raw rate, shares and all Warehouse data, so hiding menus is never the protection.
 - The incentive calculation exists twice — src/lib/incentive/calc.ts and SQL incentive_calc_month — and a PGlite test asserts both give identical rupiah on the mandatory cases; change them together.
+- Incentive SO value is the WMS total (total_value, incl PPN and shipping); DPP = floor(total ÷ (1 + ppn_rate)) via SQL incentive_split_total and TS splitTotal. Never derive it from subtotal_gross/tax_amount/shipping_cost.

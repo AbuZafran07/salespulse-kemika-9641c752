@@ -61,6 +61,7 @@ export interface AdminSummaryRow {
 }
 export interface LedgerRow {
   id: string; scheme_id: string; event_type: 'approved' | 'adjustment' | 'cancel' | 'manual'; so_number: string | null;
+  wms_so_id: string | null;
   dpp: number; ppn: number; realisasi_incl_ppn: number; has_customer_po: boolean; event_at: string; period: string;
   original_period: string | null; source: string; reason: string | null;
 }

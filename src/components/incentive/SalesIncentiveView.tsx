@@ -2,7 +2,7 @@
 // atap, tarif asli, porsi, maupun data tim pendukung.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Target, Wallet, TrendingUp, Percent, Users, Loader2, Send, Lock, CheckCircle2, ShieldCheck, BadgeCheck, AlertTriangle } from 'lucide-react';
+import { Target, Wallet, TrendingUp, Percent, Users, Loader2, Send, Lock, CheckCircle2, ShieldCheck, BadgeCheck, AlertTriangle, ExternalLink } from 'lucide-react';
 import { KPICard } from '@/components/KPICard';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -12,10 +12,13 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
 import { incentiveApi } from '@/lib/incentive/api';
 import { STATUS_LABEL, STATUS_ORDER, pct, periodLabel, ratePct, rp, statusVariant, wibDate, wibDateTime } from '@/lib/incentive/format';
 import type { SalesView, SalesViewPerson } from '@/lib/incentive/types';
+import { soReportSections } from '@/lib/incentive/soSections';
+import { WMS_URL, openWmsSo } from '@/lib/incentive/wms';
 import { cn } from '@/lib/utils';
 
 const ADJ_LABEL = { adjustment: 'Koreksi nilai', cancel: 'Batal', manual: 'Penyesuaian manual' } as const;
@@ -144,7 +147,8 @@ export function SalesIncentiveView({ schemeId, period }: { schemeId: string; per
           <CardTitle className="text-base">Pencapaian {periodLabel(v.period)}</CardTitle>
           <CardDescription>
             {v.next_range
-              ? <>Sisa <span className="font-semibold text-foreground">{rp(v.next_range.remaining_rp)}</span> lagi untuk naik ke range {pct(v.next_range.min_achievement, 0)}.</>
+              ? <>Sisa <span className="font-semibold text-foreground">{rp(v.next_range.remaining_rp)}</span> lagi untuk naik ke range {pct(v.next_range.min_achievement, 0)}.
+                  {v.achievement < (v.range_marks[0] ?? 0) && <span className="block text-amber-600">Pencapaian di bawah {pct(v.range_marks[0] ?? 0, 0)} belum mendapat insentif.</span>}</>
               : 'Sudah di range tertinggi.'}
           </CardDescription>
         </CardHeader>
@@ -191,64 +195,101 @@ export function SalesIncentiveView({ schemeId, period }: { schemeId: string; per
         </CardContent>
       </Card>
 
+      <SoTables v={v} />
+
+      {hrPerson && <HrDialog person={hrPerson} onClose={() => setHrPerson(null)} />}
+    </div>
+  );
+}
+
+const WMS_TOOLTIP = WMS_URL ? 'Buka SO di WMS (perlu login WMS)' : 'Alamat WMS belum dikonfigurasi (VITE_WMS_URL)';
+
+/** Baris tabel yang membuka SO di WMS (tab baru). */
+function SoRow({ soNumber, wmsSoId, children }: { soNumber: string | null; wmsSoId: string | null; children: React.ReactNode }) {
+  const enabled = !!WMS_URL && !!(soNumber || wmsSoId);
+  const open = () => enabled && openWmsSo(soNumber, wmsSoId);
+  return (
+    <TableRow
+      className={cn(enabled && 'cursor-pointer hover:bg-accent/40')}
+      onClick={open}
+      onKeyDown={(e) => { if (enabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } }}
+      tabIndex={enabled ? 0 : undefined}
+      title={enabled ? WMS_TOOLTIP : undefined}
+    >
+      {children}
+      <TableCell className="w-8 text-right">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className={cn('inline-flex', enabled ? 'text-primary' : 'text-muted-foreground/50')} aria-label={WMS_TOOLTIP}>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left">{WMS_TOOLTIP}</TooltipContent>
+        </Tooltip>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+const SignedCell = ({ value, className }: { value: number; className?: string }) => (
+  <TableCell className={cn('text-right tabular-nums', value < 0 && 'text-destructive', className)}>{rp(value)}</TableCell>
+);
+
+function SoTables({ v }: { v: SalesView }) {
+  const r = soReportSections(v);
+  const empty = (cols: number, text: string) => (
+    <TableRow><TableCell colSpan={cols} className="text-center text-sm text-muted-foreground py-6">{text}</TableCell></TableRow>
+  );
+  return (
+    <TooltipProvider delayDuration={200}>
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">SO yang Dihitung</CardTitle>
-          {v.ineligible_realisasi > 0 && (
-            <CardDescription className="flex items-center gap-1 text-amber-600">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              {rp(v.ineligible_realisasi)} belum dihitung karena dokumen PO/SP/kontrak customer belum ada.
-            </CardDescription>
-          )}
+          <CardDescription>Klik baris untuk membuka SO di WMS.</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>
               <TableHead>No SO</TableHead><TableHead>Customer</TableHead><TableHead>Disetujui</TableHead>
-              <TableHead className="text-right">DPP</TableHead><TableHead className="text-right">Realisasi</TableHead><TableHead>Syarat Dokumen</TableHead>
+              <TableHead className="text-right">DPP</TableHead><TableHead className="text-right">Realisasi</TableHead><TableHead />
             </TableRow></TableHeader>
             <TableBody>
-              {v.so_list.map((s) => (
-                <TableRow key={`${s.so_number}-${s.approved_at}`}>
+              {r.counted.map((s) => (
+                <SoRow key={`${s.so_number}-${s.approved_at}`} soNumber={s.so_number} wmsSoId={s.wms_so_id}>
                   <TableCell className="font-mono text-xs">{s.so_number}</TableCell>
                   <TableCell>{s.customer ?? '–'}</TableCell>
                   <TableCell className="text-xs">{wibDateTime(s.approved_at)}
                     {s.original_period && <div className="text-muted-foreground">dipindah dari {periodLabel(s.original_period)}</div>}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{rp(s.dpp)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{rp(s.realisasi_incl_ppn)}</TableCell>
-                  <TableCell>{s.has_customer_po
-                    ? <Badge variant="secondary">Lengkap</Badge>
-                    : <Badge variant="destructive">Tidak memenuhi syarat</Badge>}</TableCell>
-                </TableRow>
+                  <SignedCell value={s.dpp} />
+                  <SignedCell value={s.realisasi_incl_ppn} />
+                </SoRow>
               ))}
-              {v.so_list.length === 0 && (
-                <TableRow><TableCell colSpan={6} className="text-center text-sm text-muted-foreground py-6">Belum ada SO disetujui di bulan ini.</TableCell></TableRow>
-              )}
+              {r.counted.length === 0 && empty(6, 'Belum ada SO disetujui yang memenuhi syarat di bulan ini.')}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
 
-      {v.adjustments.length > 0 && (
+      {r.adjustments.length > 0 && (
         <Card>
           <CardHeader className="pb-2"><CardTitle className="text-base">Penyesuaian (Batal / Koreksi)</CardTitle></CardHeader>
           <CardContent className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow>
                 <TableHead>No SO</TableHead><TableHead>Jenis</TableHead><TableHead>Tanggal</TableHead>
-                <TableHead className="text-right">DPP</TableHead><TableHead className="text-right">Realisasi</TableHead><TableHead>Keterangan</TableHead>
+                <TableHead className="text-right">DPP</TableHead><TableHead className="text-right">Realisasi</TableHead><TableHead>Keterangan</TableHead><TableHead />
               </TableRow></TableHeader>
               <TableBody>
-                {v.adjustments.map((a, i) => (
-                  <TableRow key={`${a.so_number}-${a.event_at}-${i}`}>
+                {r.adjustments.map((a, i) => (
+                  <SoRow key={`${a.so_number}-${a.event_at}-${i}`} soNumber={a.so_number} wmsSoId={a.wms_so_id}>
                     <TableCell className="font-mono text-xs">{a.so_number ?? '–'}</TableCell>
                     <TableCell>{ADJ_LABEL[a.event_type]}</TableCell>
                     <TableCell className="text-xs">{wibDate(a.event_at)}</TableCell>
-                    <TableCell className={cn('text-right tabular-nums', a.dpp < 0 && 'text-destructive')}>{rp(a.dpp)}</TableCell>
-                    <TableCell className={cn('text-right tabular-nums', a.realisasi_incl_ppn < 0 && 'text-destructive')}>{rp(a.realisasi_incl_ppn)}</TableCell>
+                    <SignedCell value={a.dpp} />
+                    <SignedCell value={a.realisasi_incl_ppn} />
                     <TableCell className="text-xs text-muted-foreground">{a.reason ?? ''}</TableCell>
-                  </TableRow>
+                  </SoRow>
                 ))}
               </TableBody>
             </Table>
@@ -256,8 +297,39 @@ export function SalesIncentiveView({ schemeId, period }: { schemeId: string; per
         </Card>
       )}
 
-      {hrPerson && <HrDialog person={hrPerson} onClose={() => setHrPerson(null)} />}
-    </div>
+      {r.ineligible.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Tidak Memenuhi Syarat</CardTitle>
+            <CardDescription className="flex items-center gap-1 text-amber-600">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {rp(r.subtotal.ineligible)} belum dihitung karena dokumen PO/SP/kontrak customer belum ada.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>No SO</TableHead><TableHead>Customer</TableHead><TableHead>Jenis</TableHead><TableHead>Tanggal</TableHead>
+                <TableHead className="text-right">DPP</TableHead><TableHead className="text-right">Realisasi</TableHead><TableHead>Syarat Dokumen</TableHead><TableHead />
+              </TableRow></TableHeader>
+              <TableBody>
+                {r.ineligible.map((a, i) => (
+                  <SoRow key={`${a.so_number}-${a.at}-${i}`} soNumber={a.so_number} wmsSoId={a.wms_so_id}>
+                    <TableCell className="font-mono text-xs">{a.so_number ?? '–'}</TableCell>
+                    <TableCell>{a.customer ?? '–'}</TableCell>
+                    <TableCell>{a.kind}</TableCell>
+                    <TableCell className="text-xs">{wibDate(a.at)}</TableCell>
+                    <SignedCell value={a.dpp} />
+                    <SignedCell value={a.realisasi_incl_ppn} />
+                    <TableCell><Badge variant="destructive">Tidak memenuhi syarat</Badge></TableCell>
+                  </SoRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+    </TooltipProvider>
   );
 }
 

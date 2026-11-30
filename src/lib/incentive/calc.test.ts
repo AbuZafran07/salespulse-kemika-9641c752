@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   annualKpiFund, annualKpiPayout, calcMonth, calcYear, capMonthly, capTotal, incidentScore,
-  netSalesRate, personAmount, warehouseKpiScore, warehouseRelease, type RateTier, type SchemeParams,
+  netSalesRate, personAmount, splitTotal, warehouseKpiScore, warehouseRelease, type RateTier, type SchemeParams,
 } from './calc';
 
 const TIERS: RateTier[] = [
-  { minAchievement: 0, rate: 0.002 }, { minAchievement: 0.7, rate: 0.003 }, { minAchievement: 0.8, rate: 0.006 },
+  { minAchievement: 0, rate: 0 }, { minAchievement: 0.5, rate: 0.002 }, { minAchievement: 0.7, rate: 0.003 }, { minAchievement: 0.8, rate: 0.006 },
   { minAchievement: 0.9, rate: 0.007 }, { minAchievement: 1.0, rate: 0.008 }, { minAchievement: 1.1, rate: 0.009 },
   { minAchievement: 1.2, rate: 0.010 },
 ];
@@ -77,6 +77,28 @@ describe('incentive calc — aturan lain', () => {
     const zero = calcMonth(B2G, TIERS, { targetInclPpn: 0, realisasiInclPpn: 1000, dpp: 900 });
     expect(zero.achievement).toBe(0);
     expect(zero.fund).toBe(0);
+  });
+
+  it('dasar nilai dari total SO: dpp = floor(total ÷ 1,11), ongkir tidak dikurangi', () => {
+    expect(splitTotal(2_850_000_000, 0.11)).toEqual({ realisasiInclPpn: 2_850_000_000, dpp: 2_567_567_567, ppn: 282_432_433 });
+    // Total Rp111.000.000 yang di dalamnya ada ongkir Rp1.000.000 → tetap 111.000.000, dpp 100.000.000.
+    expect(splitTotal(111_000_000, 0.11)).toEqual({ realisasiInclPpn: 111_000_000, dpp: 100_000_000, ppn: 11_000_000 });
+    expect(splitTotal(1_160_000, 0.11)).toEqual({ realisasiInclPpn: 1_160_000, dpp: 1_045_045, ppn: 114_955 });
+    // Pasal 8 dari total: hasil sama persis dengan test case lama.
+    const { dpp } = splitTotal(2_850_000_000, 0.11);
+    expect(calcMonth(B2G, TIERS, { targetInclPpn: 3_000_000_000, realisasiInclPpn: 2_850_000_000, dpp }).monthlyPart).toBe(14_378_377);
+  });
+
+  it('di bawah 50% tidak dapat insentif; 50% – < 70% = 0,2%; sisa menuju 50%', () => {
+    const at = (real: number) => calcMonth(B2G, TIERS, { targetInclPpn: 1_000_000_000, realisasiInclPpn: real, ...splitTotal(real, 0.11) });
+    const below = at(499_000_000);
+    expect(below.rate).toBe(0);
+    expect(below.fund).toBe(0);
+    expect(below.monthlyPart).toBe(0);
+    expect(below.nextTier).toEqual({ minAchievement: 0.5, remainingRp: 1_000_000 });
+    expect(at(500_000_000).rate).toBe(0.002);
+    expect(at(699_000_000).rate).toBe(0.002);
+    expect(at(700_000_000).rate).toBe(0.003);
   });
 
   it('batas tier tepat di 70% memakai tarif 0,3%', () => {

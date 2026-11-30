@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Lock, Send, CheckCircle2, ShieldCheck, BadgeCheck, Banknote, Plus, RefreshCw, Pencil } from 'lucide-react';
+import { Loader2, Lock, Send, CheckCircle2, ShieldCheck, BadgeCheck, Banknote, Plus, RefreshCw, Pencil, ExternalLink } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { incentiveApi, type PersonResultRow, type SchemeRow } from '@/lib/incent
 import { STATUS_LABEL, periodLabel, pct, rp, statusVariant, wibDateTime } from '@/lib/incentive/format';
 import type { IncentivePeriodStatus } from '@/lib/incentive/types';
 import { cn } from '@/lib/utils';
+import { WMS_URL, openWmsSo } from '@/lib/incentive/wms';
 
 type Step = 'lock' | 'submit' | 'verify' | 'hrCheck' | 'approve' | 'markPaid';
 const STEPS: { step: Step; from: IncentivePeriodStatus; label: string; icon: typeof Lock; at: string; by: string; deadline: string }[] = [
@@ -162,10 +163,13 @@ export function PeriodPanel({ scheme, period }: { scheme: SchemeRow; period: str
             </TableRow></TableHeader>
             <TableBody>
               {ledger.map((e) => (
-                <TableRow key={e.id}>
+                <TableRow key={e.id} className={cn(WMS_URL && e.so_number && 'cursor-pointer hover:bg-accent/40')}
+                  title={WMS_URL && e.so_number ? 'Buka SO di WMS (perlu login WMS)' : undefined}
+                  onClick={() => WMS_URL && openWmsSo(e.so_number, e.wms_so_id)}>
                   <TableCell className="whitespace-nowrap">{wibDateTime(e.event_at)}</TableCell>
                   <TableCell>{EVENT_LABEL[e.event_type]}</TableCell>
-                  <TableCell className="font-mono">{e.so_number ?? '–'}</TableCell>
+                  <TableCell className="font-mono whitespace-nowrap">{e.so_number ?? '–'}
+                    {WMS_URL && e.so_number && <ExternalLink className="inline ml-1 h-3 w-3 text-primary" />}</TableCell>
                   <TableCell className={cn('text-right tabular-nums', e.dpp < 0 && 'text-destructive')}>{rp(e.dpp)}</TableCell>
                   <TableCell className={cn('text-right tabular-nums', e.ppn < 0 && 'text-destructive')}>{rp(e.ppn)}</TableCell>
                   <TableCell className={cn('text-right tabular-nums', e.realisasi_incl_ppn < 0 && 'text-destructive')}>{rp(e.realisasi_incl_ppn)}</TableCell>

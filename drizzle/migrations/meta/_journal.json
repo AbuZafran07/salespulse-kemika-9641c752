@@ -57,6 +57,13 @@
       "when": 1795859918122,
       "tag": "0007_run_pending_0006_marker",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796025498579,
+      "tag": "0008_incentive_total_based_rules",
+      "breakpoints": true
     }
   ]
 }

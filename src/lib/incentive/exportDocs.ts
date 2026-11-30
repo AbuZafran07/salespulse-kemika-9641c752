@@ -8,6 +8,9 @@ import type { AdminSummaryRow, ParticipantRow, PersonResultRow, WarehouseKpiRow 
 import { WAREHOUSE_KPI_WEIGHTS, floorMul, warehouseRelease } from './calc';
 import { STATUS_LABEL, periodLabel } from './format';
 import type { SalesView } from './types';
+import { EVENT_LABEL, soReportSections } from './soSections';
+
+export { soReportSections, type SoReportSections } from './soSections';
 
 export const COMPANY_NAME = 'PT. KEMIKA KARYA PRATAMA';
 const BRAND: [number, number, number] = [20, 128, 120]; // teal, selaras dengan sidebar
@@ -256,39 +259,8 @@ function signatureBoxes(doc: jsPDF, v: SalesView) {
 }
 
 // ───────────── Laporan SO per periode ─────────────
-export interface SoReportSections {
-  counted: SalesView['so_list'];
-  adjustments: SalesView['adjustments'];
-  ineligible: { so_number: string | null; customer: string | null; sales_name: string | null; kind: string; at: string; dpp: number; ppn: number; realisasi_incl_ppn: number; reason: string | null }[];
-  subtotal: { counted: number; adjustments: number; ineligible: number };
-  totalCounted: number;
-  matchesCard: boolean;
-}
-
-const ADJ_LABEL: Record<string, string> = { approved: 'Disetujui', adjustment: 'Koreksi', cancel: 'Batal', manual: 'Manual' };
+const ADJ_LABEL = EVENT_LABEL;
 const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
-
-export function soReportSections(v: SalesView): SoReportSections {
-  const counted = v.so_list.filter((s) => s.has_customer_po);
-  const adjustments = v.adjustments.filter((a) => a.has_customer_po);
-  const ineligible = [
-    ...v.so_list.filter((s) => !s.has_customer_po).map((s) => ({
-      so_number: s.so_number, customer: s.customer, sales_name: s.sales_name, kind: 'Disetujui', at: s.approved_at,
-      dpp: s.dpp, ppn: s.ppn, realisasi_incl_ppn: s.realisasi_incl_ppn, reason: 'Tanpa PO/SP/kontrak customer',
-    })),
-    ...v.adjustments.filter((a) => !a.has_customer_po).map((a) => ({
-      so_number: a.so_number, customer: a.customer, sales_name: a.sales_name, kind: ADJ_LABEL[a.event_type], at: a.event_at,
-      dpp: a.dpp, ppn: a.ppn, realisasi_incl_ppn: a.realisasi_incl_ppn, reason: a.reason,
-    })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
-  const subtotal = {
-    counted: sum(counted, (s) => s.realisasi_incl_ppn),
-    adjustments: sum(adjustments, (a) => a.realisasi_incl_ppn),
-    ineligible: sum(ineligible, (a) => a.realisasi_incl_ppn),
-  };
-  const totalCounted = subtotal.counted + subtotal.adjustments;
-  return { counted, adjustments, ineligible, subtotal, totalCounted, matchesCard: Math.abs(totalCounted - v.realisasi_incl_ppn) < 0.005 };
-}
 
 export function buildSoReportPdf(v: SalesView, logo: Logo | null): jsPDF {
   const r = soReportSections(v);
