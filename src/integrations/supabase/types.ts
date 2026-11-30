@@ -945,6 +945,7 @@ export type Database = {
           segment: string | null
           so_number: string | null
           source: string
+          wms_so_id: string | null
         }
         Insert: {
           created_at?: string
@@ -965,6 +966,7 @@ export type Database = {
           segment?: string | null
           so_number?: string | null
           source: string
+          wms_so_id?: string | null
         }
         Update: {
           created_at?: string
@@ -985,6 +987,7 @@ export type Database = {
           segment?: string | null
           so_number?: string | null
           source?: string
+          wms_so_id?: string | null
         }
         Relationships: [
           {
@@ -2624,7 +2627,6 @@ export type Database = {
           warehouse_team_amount: number
         }[]
       }
-      incentive_dpp_from_payload: { Args: { _p: Json }; Returns: number }
       incentive_ensure_period: {
         Args: { _period: string; _scheme_id: string }
         Returns: {
@@ -2768,24 +2770,24 @@ export type Database = {
       incentive_record_so_adjustment: {
         Args: {
           _event_at?: string
-          _new_dpp: number
-          _new_ppn?: number
+          _new_total_incl_ppn: number
           _reason?: string
           _so_number: string
           _source?: string
+          _wms_so_id?: string
         }
         Returns: Json
       }
       incentive_record_so_approved: {
         Args: {
           _deal_id: string
-          _dpp: number
           _event_at?: string
           _has_customer_po?: boolean
-          _ppn?: number
           _reason?: string
           _so_number: string
           _source?: string
+          _total_incl_ppn: number
+          _wms_so_id?: string
         }
         Returns: Json
       }
@@ -2853,6 +2855,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      incentive_split_total: {
+        Args: { _ppn_rate: number; _total: number }
+        Returns: Record<string, unknown>
+      }
       incentive_submit_period: {
         Args: { _period: string; _scheme_id: string }
         Returns: {
@@ -2884,6 +2890,8 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      incentive_total_from_payload: { Args: { _p: Json }; Returns: number }
+      incentive_uuid_or_null: { Args: { _v: string }; Returns: string }
       incentive_verify_period: {
         Args: { _period: string; _scheme_id: string }
         Returns: {
