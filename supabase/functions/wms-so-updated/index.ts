@@ -12,7 +12,11 @@
 //   "so_date": "2026-04-22",                  // opsional (YYYY-MM-DD)
 //   "total_value": 70000000,                  // opsional (number >= 0)
 //   "subtotal_gross": 70000000,               // opsional, DPP (diutamakan)
-//   "tax_amount": 7700000,                    // opsional, PPN; dihitung dari ppn_rate jika tidak ada
+//   "grand_total": 77700000,                  // opsional, fallback total SO untuk ledger insentif
+//   "wms_so_id": "uuid",                      // opsional — id sales_order_headers di WMS
+//
+// Ledger insentif memakai total SO (total_value = grand total incl PPN & ongkir; fallback grand_total).
+// Selisih dicatat di bulan berjalan; perubahan so_date tidak memindahkan SO ke bulan lain.
 //   "customer_po": "SPK/124/2026",            // opsional, No. PO/SP/SPK customer
 //   "customer_name": "PT ABCD EFGH",          // opsional, untuk koreksi nama
 //   "items": [ ... ]                          // opsional, kalau dikirim REPLACE total deal_products
@@ -45,6 +49,8 @@ interface Payload {
   total_value?: number;
   subtotal_gross?: number;
   tax_amount?: number;
+  grand_total?: number;
+  wms_so_id?: string;
   customer_po?: string;
   customer_name?: string;
   items?: WmsItem[];
@@ -267,24 +273,25 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Ledger insentif: hanya jika WMS mengirim nilai. Selisih dicatat di bulan berjalan
-    // (event_at = sekarang); perubahan so_date tidak memindahkan SO ke bulan lain.
-    const valueSent = hasItems || typeof body.subtotal_gross === "number" || typeof body.total_value === "number";
-    let incentive: unknown = { status: "skipped", reason: "nilai tidak dikirim" };
+    // Ledger insentif: hanya jika WMS mengirim total SO (incl PPN & ongkir). Selisih dicatat di
+    // bulan berjalan (event_at = sekarang); perubahan so_date tidak memindahkan SO ke bulan lain.
+    const ledgerTotal = typeof body.total_value === "number" ? body.total_value
+      : typeof body.grand_total === "number" ? body.grand_total : null;
+    let incentive: unknown = { status: "skipped", reason: "total SO tidak dikirim" };
     let incentiveErr: string | null = null;
-    if (valueSent) {
+    if (ledgerTotal !== null) {
       const { data: ledgerRes, error: ledgerErr } = await supabase.rpc("incentive_record_so_adjustment", {
         _so_number: soNum,
-        // DPP resmi dari WMS diutamakan; jumlah item hanya bila subtotal tidak dikirim.
-        _new_dpp: typeof body.subtotal_gross === "number" ? body.subtotal_gross
-          : typeof body.total_value === "number" ? body.total_value : newValue,
-        _new_ppn: typeof body.tax_amount === "number" ? body.tax_amount : null,
+        _new_total_incl_ppn: ledgerTotal,
         _event_at: now,
         _source: "webhook",
         _reason: `wms-so-updated log ${logId ?? "-"}`,
+        _wms_so_id: uuidOrNull(body.wms_so_id),
       });
       incentive = ledgerRes;
       if (ledgerErr) incentiveErr = `incentive ledger: ${ledgerErr.message}`;
+    } else if (hasItems || typeof body.subtotal_gross === "number") {
+      incentiveErr = "incentive ledger: nilai berubah tetapi total SO (total_value / grand_total) tidak dikirim";
     }
 
     await markLog(supabase, logId, "processed", incentiveErr);
@@ -310,6 +317,11 @@ Deno.serve(async (req) => {
     return jsonError(500, "Internal error");
   }
 });
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function uuidOrNull(v: unknown): string | null {
+  return typeof v === "string" && UUID_RE.test(v.trim()) ? v.trim() : null;
+}
 
 function jsonError(status: number, message: string) {
   return new Response(JSON.stringify({ error: message }), {

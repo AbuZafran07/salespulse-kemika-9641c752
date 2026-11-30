@@ -47,9 +47,10 @@ describe('incentive calc SQL, lock and approval workflow', () => {
       UPDATE public.incentive_schemes SET status = 'active';
     `);
     for (const call of [
-      `'SO-A','${GOV_DEAL}',2000000000,220000000,true,'2027-03-05T03:00:00Z'`,
-      `'SO-B','${GOV_DEAL2}',567567567,62432433,true,'2027-03-20T03:00:00Z'`,
-      `'SO-X','${GOV_DEAL2}',100000000,NULL,false,'2027-03-21T03:00:00Z'`,
+      // Total SO (incl PPN & ongkir). dpp = floor(total ÷ 1,11): 2.000.000.000 + 567.567.567 = 2.567.567.567 (Pasal 8).
+      `'SO-A','${GOV_DEAL}',2220000000,true,'2027-03-05T03:00:00Z',_wms_so_id=>'40000000-0000-0000-0000-00000000000a'`,
+      `'SO-B','${GOV_DEAL2}',630000000,true,'2027-03-20T03:00:00Z'`,
+      `'SO-X','${GOV_DEAL2}',111000000,false,'2027-03-21T03:00:00Z'`,
     ]) await queryAs(db, null, 'service_role', `SELECT public.incentive_record_so_approved(${call})`);
     await setIncentiveNow(db, '2027-04-03T03:00:00Z');
     await as(SUPER, `INSERT INTO public.incentive_access (user_id, scheme_id, view_level, can_submit, can_lock, can_verify, can_hr_check, can_approve) VALUES
@@ -62,7 +63,7 @@ describe('incentive calc SQL, lock and approval workflow', () => {
   afterAll(async () => { await db.close(); });
 
   it('SQL calc_month matches the TypeScript engine on the mandatory cases', async () => {
-    const tiers: RateTier[] = [[0, 0.002], [0.7, 0.003], [0.8, 0.006], [0.9, 0.007], [1, 0.008], [1.1, 0.009], [1.2, 0.01]]
+    const tiers: RateTier[] = [[0, 0], [0.5, 0.002], [0.7, 0.003], [0.8, 0.006], [0.9, 0.007], [1, 0.008], [1.1, 0.009], [1.2, 0.01]]
       .map(([minAchievement, rate]) => ({ minAchievement, rate }));
     const scheme: SchemeParams = { annualTarget: 26_500_000_000, monthlyPortion: 0.8, capPct: 0.01, kpiThreshold: 0.85,
       ppnRate: 0.11, hasWarehouseShare: true, salesTeamShare: 0.8 };
@@ -71,6 +72,8 @@ describe('incentive calc SQL, lock and approval workflow', () => {
       [3_000_000_000, 2_690_000_000, 2_423_423_423, 0],
       [3_000_000_000, 2_700_000_000, 2_432_432_432, 0],
       [3_000_000_000, 3_600_000_000, 3_243_243_243, 205_000_000], // atap: sisa 7.000.000
+      [3_000_000_000, 1_497_000_000, 1_348_648_648, 0], // 49,9% → tarif 0, dana 0
+      [3_000_000_000, 1_500_000_000, 1_351_351_351, 0], // tepat 50% → 0,2%
     ];
     for (const [target, real, dpp, cum] of cases) {
       const { rows } = await db.query<Record<string, string>>(`
@@ -153,7 +156,7 @@ describe('incentive calc SQL, lock and approval workflow', () => {
 
   it('late SO for the locked month moves to the current month and does not change the snapshot', async () => {
     await queryAs(db, null, 'service_role', `
-      SELECT public.incentive_record_so_approved('SO-LATE','${GOV_DEAL}',1000000,NULL,true,'2027-03-31T10:00:00Z')`);
+      SELECT public.incentive_record_so_approved('SO-LATE','${GOV_DEAL}',1110000,true,'2027-03-31T10:00:00Z')`);
     const { rows } = await db.query<{ period: string }>(`SELECT period FROM public.incentive_so_events WHERE so_number = 'SO-LATE'`);
     expect(rows[0]?.period).toBe('2027-04');
     const { rows: v } = await as<{ v: SalesView }>(SPV, `SELECT public.get_incentive_sales_view(${B2G}, '2027-03') v`);
@@ -266,7 +269,7 @@ describe('incentive calc SQL, lock and approval workflow', () => {
              (SELECT count(*)::int FROM public.incentive_rate_tiers WHERE scheme_id = s.id) tiers,
              (SELECT count(*)::int FROM public.incentive_participants WHERE scheme_id = s.id) people
         FROM public.incentive_schemes s WHERE s.id = '${rows[0]!.id}'`);
-    expect(v2[0]).toEqual({ status: 'draft', targets: 6, tiers: 7, people: 8 });
+    expect(v2[0]).toEqual({ status: 'draft', targets: 6, tiers: 8, people: 8 });
     await as(SUPER, `UPDATE public.incentive_rate_tiers SET rate = 0.004 WHERE scheme_id = '${rows[0]!.id}' AND min_achievement = 0.7`);
   });
 
@@ -275,7 +278,9 @@ describe('incentive calc SQL, lock and approval workflow', () => {
     const v = rows[0]!.v;
     const fahrur = v.people.find((p) => p.person_name === 'Fahrur Rozi')!;
     expect(fahrur).toMatchObject({ gross_amount: 2875675, amount: 0, eligible: false });
-    expect(v.so_list.find((s) => s.so_number === 'SO-A')).toMatchObject({ ppn: 220000000, sales_name: 'Ibrahim' });
+    expect(v.so_list.find((s) => s.so_number === 'SO-A')).toMatchObject({
+      dpp: 2000000000, ppn: 220000000, sales_name: 'Ibrahim', wms_so_id: '40000000-0000-0000-0000-00000000000a' });
+    expect(v.so_list.find((s) => s.so_number === 'SO-B')).toMatchObject({ dpp: 567567567, ppn: 62432433, wms_so_id: null });
     expect(v.approvals.submitted).toMatchObject({ name: 'Ibrahim' });
     expect(v.approvals.approved.at).toBeTruthy();
     const json = JSON.stringify(v).toLowerCase();

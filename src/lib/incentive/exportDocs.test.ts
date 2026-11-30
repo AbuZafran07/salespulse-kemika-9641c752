@@ -24,12 +24,12 @@ const view = (over: Partial<SalesView> = {}): SalesView => ({
     { participant_id: 'b', result_id: 'r2', role_label: 'Sales', person_name: 'Fahrur Rozi', is_me: false, gross_amount: 2_875_675, amount: 0, eligible: false, prorata_factor: 1, ineligible_reason: null },
   ],
   so_list: [
-    { so_number: 'SO-A', customer: 'Dinas Kesehatan', sales_name: 'Ibrahim', approved_at: '2027-03-05T03:00:00Z', dpp: 2_000_000_000, ppn: 220_000_000, realisasi_incl_ppn: 2_220_000_000, has_customer_po: true, original_period: null },
-    { so_number: 'SO-B', customer: 'Dinas Kesehatan', sales_name: 'Fahrur Rozi', approved_at: '2027-03-20T03:00:00Z', dpp: 600_000_000, ppn: 66_000_000, realisasi_incl_ppn: 666_000_000, has_customer_po: true, original_period: null },
-    { so_number: 'SO-X', customer: 'Puskesmas', sales_name: 'Fahrur Rozi', approved_at: '2027-03-21T03:00:00Z', dpp: 100_000_000, ppn: 11_000_000, realisasi_incl_ppn: 111_000_000, has_customer_po: false, original_period: null },
+    { so_number: 'SO-A', wms_so_id: 'a1b2c3d4-0000-0000-0000-000000000001', customer: 'Dinas Kesehatan', sales_name: 'Ibrahim', approved_at: '2027-03-05T03:00:00Z', dpp: 2_000_000_000, ppn: 220_000_000, realisasi_incl_ppn: 2_220_000_000, has_customer_po: true, original_period: null },
+    { so_number: 'SO-B', wms_so_id: null, customer: 'Dinas Kesehatan', sales_name: 'Fahrur Rozi', approved_at: '2027-03-20T03:00:00Z', dpp: 600_000_000, ppn: 66_000_000, realisasi_incl_ppn: 666_000_000, has_customer_po: true, original_period: null },
+    { so_number: 'SO-X', wms_so_id: null, customer: 'Puskesmas', sales_name: 'Fahrur Rozi', approved_at: '2027-03-21T03:00:00Z', dpp: 100_000_000, ppn: 11_000_000, realisasi_incl_ppn: 111_000_000, has_customer_po: false, original_period: null },
   ],
   adjustments: [
-    { so_number: 'SO-B', customer: 'Dinas Kesehatan', sales_name: 'Fahrur Rozi', event_type: 'adjustment', event_at: '2027-03-25T03:00:00Z', dpp: -32_432_433, ppn: -3_567_567, realisasi_incl_ppn: -36_000_000, has_customer_po: true, reason: 'Revisi qty' },
+    { so_number: 'SO-B', wms_so_id: null, customer: 'Dinas Kesehatan', sales_name: 'Fahrur Rozi', event_type: 'adjustment', event_at: '2027-03-25T03:00:00Z', dpp: -32_432_433, ppn: -3_567_567, realisasi_incl_ppn: -36_000_000, has_customer_po: true, reason: 'Revisi qty' },
   ],
   approvals: approvals({ submitted: 'Ibrahim', verified: 'Rina FAT', hr_checked: 'Hana HR', approved: 'Direktur Utama' }),
   deadlines: { lock: '', submit_from: '', submit_until: '' },

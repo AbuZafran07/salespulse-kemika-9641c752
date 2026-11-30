@@ -38,7 +38,12 @@ describe('incentive ledger, RLS and seed', () => {
   it('seeds both schemes as draft-ready data with exact tiers, targets and shares', async () => {
     const { rows: tiers } = await db.query<{ code: string; n: number }>(`
       SELECT s.code, count(*)::int n FROM public.incentive_rate_tiers t JOIN public.incentive_schemes s ON s.id = t.scheme_id GROUP BY 1 ORDER BY 1`);
-    expect(tiers).toEqual([{ code: 'B2B-2027', n: 7 }, { code: 'B2G-2027', n: 7 }]);
+    expect(tiers).toEqual([{ code: 'B2B-2027', n: 8 }, { code: 'B2G-2027', n: 8 }]);
+    const { rows: table } = await db.query<{ min: string; rate: string }>(`
+      SELECT t.min_achievement::text min, t.rate::text rate FROM public.incentive_rate_tiers t
+        JOIN public.incentive_schemes s ON s.id = t.scheme_id WHERE s.code = 'B2G-2027' ORDER BY t.min_achievement`);
+    expect(table.map((t) => [Number(t.min), Number(t.rate)])).toEqual([
+      [0, 0], [0.5, 0.002], [0.7, 0.003], [0.8, 0.006], [0.9, 0.007], [1, 0.008], [1.1, 0.009], [1.2, 0.01]]);
 
     const { rows: targets } = await db.query<{ period: string; target: string }>(`
       SELECT period, target_incl_ppn::text target FROM public.incentive_monthly_targets t
@@ -73,7 +78,7 @@ describe('incentive ledger, RLS and seed', () => {
   it('records approved SO using account segment, WIB period and computed PPN; idempotent', async () => {
     // 2027-01-31 18:30 UTC = 2027-02-01 01:30 WIB → periode Februari.
     const { rows } = await asService<{ r: { status: string; scheme_code: string; period: string } }>(`
-      SELECT public.incentive_record_so_approved('SO-1','${GOV_DEAL}',100000000,NULL,true,'2027-01-31T18:30:00Z') r`);
+      SELECT public.incentive_record_so_approved('SO-1','${GOV_DEAL}',111000000,true,'2027-01-31T18:30:00Z',_wms_so_id=>'30000000-0000-0000-0000-000000000001') r`);
     expect(rows[0]?.r).toMatchObject({ status: 'inserted', scheme_code: 'B2G-2027', period: '2027-02' });
 
     const { rows: ev } = await db.query<Record<string, string | boolean>>(`
@@ -83,20 +88,20 @@ describe('incentive ledger, RLS and seed', () => {
     expect(ev[0]).toEqual({ segment: 'B2G', dpp: '100000000.00', ppn: '11000000.00', real: '111000000.00', sales_id: IBRAHIM, has_customer_po: true });
 
     const { rows: dup } = await asService<{ r: { status: string } }>(`
-      SELECT public.incentive_record_so_approved('SO-1','${GOV_DEAL}',100000000,NULL,true,'2027-02-02T00:00:00Z') r`);
+      SELECT public.incentive_record_so_approved('SO-1','${GOV_DEAL}',111000000,true,'2027-02-02T00:00:00Z') r`);
     expect(dup[0]?.r.status).toBe('duplicate');
   });
 
   it('skips SO outside any active scheme range and marks missing approved_at', async () => {
     const { rows } = await asService<{ r: { status: string } }>(`
-      SELECT public.incentive_record_so_approved('SO-2026','${GOV_DEAL}',5000,NULL,true,'2026-12-31T16:59:00Z') r`);
+      SELECT public.incentive_record_so_approved('SO-2026','${GOV_DEAL}',5550,true,'2026-12-31T16:59:00Z') r`);
     expect(rows[0]?.r.status).toBe('no_scheme');
 
     // Skema sementara yang mencakup hari ini, agar fallback now() bisa diuji.
     await db.exec(`INSERT INTO public.incentive_schemes (code, segment, year, effective_from, effective_to, annual_target, status)
       VALUES ('B2B-NOW','B2B',0,current_date - 1,current_date + 1,1,'active')`);
     const { rows: noAt } = await asService<{ r: { status: string; scheme_code: string } }>(`
-      SELECT public.incentive_record_so_approved('SO-NOW','${CORP_DEAL}',1000,110,false,NULL) r`);
+      SELECT public.incentive_record_so_approved('SO-NOW','${CORP_DEAL}',1110,false,NULL) r`);
     expect(noAt[0]?.r).toMatchObject({ status: 'inserted', scheme_code: 'B2B-NOW' });
     const { rows: ev } = await db.query<{ reason: string; source: string; has_customer_po: boolean }>(`
       SELECT reason, source, has_customer_po FROM public.incentive_so_events WHERE so_number = 'SO-NOW'`);
@@ -105,11 +110,11 @@ describe('incentive ledger, RLS and seed', () => {
 
   it('records adjustments as deltas in the current month and cancels the net value', async () => {
     const { rows: adj } = await asService<{ r: { status: string; delta_dpp: number; delta_ppn: number } }>(`
-      SELECT public.incentive_record_so_adjustment('SO-1',90000000,NULL,'2027-03-10T03:00:00Z') r`);
+      SELECT public.incentive_record_so_adjustment('SO-1',99900000,'2027-03-10T03:00:00Z') r`);
     expect(adj[0]?.r).toMatchObject({ status: 'inserted', delta_dpp: -10000000, delta_ppn: -1100000 });
 
     const { rows: same } = await asService<{ r: { status: string } }>(`
-      SELECT public.incentive_record_so_adjustment('SO-1',90000000,NULL,'2027-03-11T03:00:00Z') r`);
+      SELECT public.incentive_record_so_adjustment('SO-1',99900000,'2027-03-11T03:00:00Z') r`);
     expect(same[0]?.r.status).toBe('no_change');
 
     const { rows: cancel } = await asService<{ r: { status: string } }>(`
@@ -143,7 +148,7 @@ describe('incentive ledger, RLS and seed', () => {
       SELECT set_config('incentive.workflow','',false);`);
     await setIncentiveNow(db, '2027-06-03T03:00:00Z');
     await asService(`
-      SELECT public.incentive_record_so_approved('SO-LOCK','${GOV_DEAL2}',1000,NULL,true,'2027-05-15T03:00:00Z')`);
+      SELECT public.incentive_record_so_approved('SO-LOCK','${GOV_DEAL2}',1110,true,'2027-05-15T03:00:00Z')`);
     const { rows } = await db.query<{ period: string; original_period: string; event_at: string; reason: string }>(`
       SELECT period, original_period, to_char(event_at AT TIME ZONE 'UTC','YYYY-MM-DD') event_at, reason
         FROM public.incentive_so_events WHERE so_number = 'SO-LOCK'`);
@@ -155,7 +160,7 @@ describe('incentive ledger, RLS and seed', () => {
       INSERT INTO public.incentive_periods (scheme_id, period, status)
       SELECT id, '2027-06', 'locked' FROM public.incentive_schemes WHERE code = 'B2G-2027';
       SELECT set_config('incentive.workflow','',false);`);
-    await expect(asService(`SELECT public.incentive_record_so_adjustment('SO-LOCK',2000,NULL,'2027-05-20T03:00:00Z')`))
+    await expect(asService(`SELECT public.incentive_record_so_adjustment('SO-LOCK',2220,'2027-05-20T03:00:00Z')`))
       .rejects.toThrow(/sudah dikunci/);
     await db.exec(`SELECT set_config('incentive.workflow','on',false);
       DELETE FROM public.incentive_periods WHERE period IN ('2027-05','2027-06');
@@ -213,8 +218,8 @@ describe('incentive ledger, RLS and seed', () => {
 
   it('backfills from wms_sync_log idempotently, replaying updates and cancels', async () => {
     await db.exec(`INSERT INTO public.wms_sync_log (event_type, reference_number, wms_so_number, payload, status, created_at) VALUES
-      ('so_approved','REF-2','SO-B1','{"subtotal_gross":2000000,"tax_amount":220000,"customer_po":"PO-1","shipping_cost":50000}','processed','2027-01-05T03:00:00Z'),
-      ('so_updated', NULL,  'SO-B1','{"total_value":2500000}','processed','2027-01-20T03:00:00Z'),
+      ('so_approved','REF-2','SO-B1','{"total_value":2220000,"subtotal_gross":2000000,"tax_amount":220000,"customer_po":"PO-1","wms_so_id":"30000000-0000-0000-0000-0000000000b1"}','processed','2027-01-05T03:00:00Z'),
+      ('so_updated', NULL,  'SO-B1','{"total_value":2775000,"subtotal_gross":2500000}','processed','2027-01-20T03:00:00Z'),
       ('so_approved','REF-3','SO-B2','{"grand_total":1160000,"tax_amount":110000,"shipping_cost":50000}','processed','2027-01-06T03:00:00Z'),
       ('so_cancelled',NULL, 'SO-B2','{"cancelled_at":"2027-02-02T03:00:00Z"}','processed','2027-02-02T03:00:00Z'),
       ('so_approved','REF-3','SO-OLD','{"subtotal_gross":1}','processed','2026-12-20T03:00:00Z'),
@@ -225,14 +230,16 @@ describe('incentive ledger, RLS and seed', () => {
     const { rows: again } = await asService<{ r: Record<string, number> }>(`SELECT public.incentive_backfill_from_wms_log() r`);
     expect(again[0]?.r).toEqual({ approved: 0, adjusted: 0, cancelled: 0, skipped: 0 });
 
-    const { rows: ev } = await db.query<{ so_number: string; event_type: string; dpp: string; ppn: string; source: string }>(`
-      SELECT so_number, event_type, dpp::text, ppn::text, source FROM public.incentive_so_events
+    const { rows: ev } = await db.query<{ so_number: string; event_type: string; dpp: string; ppn: string; source: string; wms_so_id: string | null }>(`
+      SELECT so_number, event_type, dpp::text, ppn::text, source, wms_so_id::text FROM public.incentive_so_events
        WHERE so_number LIKE 'SO-B%' ORDER BY so_number, event_at`);
+    const B1 = '30000000-0000-0000-0000-0000000000b1';
     expect(ev).toEqual([
-      { so_number: 'SO-B1', event_type: 'approved', dpp: '2000000.00', ppn: '220000.00', source: 'backfill' },
-      { so_number: 'SO-B1', event_type: 'adjustment', dpp: '500000.00', ppn: '55000.00', source: 'backfill' },
-      { so_number: 'SO-B2', event_type: 'approved', dpp: '1000000.00', ppn: '110000.00', source: 'backfill' },
-      { so_number: 'SO-B2', event_type: 'cancel', dpp: '-1000000.00', ppn: '-110000.00', source: 'backfill' },
+      { so_number: 'SO-B1', event_type: 'approved', dpp: '2000000.00', ppn: '220000.00', source: 'backfill', wms_so_id: B1 },
+      { so_number: 'SO-B1', event_type: 'adjustment', dpp: '500000.00', ppn: '55000.00', source: 'backfill', wms_so_id: B1 },
+      // grand_total 1.160.000 sudah termasuk ongkir 50.000 → ongkir tidak dikurangi; dpp = floor(1.160.000 ÷ 1,11).
+      { so_number: 'SO-B2', event_type: 'approved', dpp: '1045045.00', ppn: '114955.00', source: 'backfill', wms_so_id: null },
+      { so_number: 'SO-B2', event_type: 'cancel', dpp: '-1045045.00', ppn: '-114955.00', source: 'backfill', wms_so_id: null },
     ]);
   });
 

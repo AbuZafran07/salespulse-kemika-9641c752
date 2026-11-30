@@ -82,6 +82,18 @@ function gteRatio(a: number, min: number, b: number): boolean {
   return money(a) * RATIO_SCALE >= ratio(min) * money(b);
 }
 
+// ───────────── dasar nilai SO ─────────────
+
+/**
+ * Dasar nilai SO (Pasal 8): total SO dari WMS sudah termasuk PPN dan ongkir; ongkir tidak dikurangi.
+ * realisasi = total, dpp = floor(total ÷ (1 + ppnRate)), ppn = total − dpp. Identik dengan SQL incentive_split_total.
+ */
+export function splitTotal(totalInclPpn: number, ppnRate: number) {
+  const total = money(totalInclPpn);
+  const dpp = Number(floorDiv(total * RATIO_SCALE, (RATIO_SCALE + ratio(ppnRate)) * MONEY_SCALE));
+  return { realisasiInclPpn: totalInclPpn, dpp, ppn: totalInclPpn - dpp };
+}
+
 // ───────────── per bulan ─────────────
 
 export function pickTier(tiers: RateTier[], realisasi: number, target: number): RateTier | null {

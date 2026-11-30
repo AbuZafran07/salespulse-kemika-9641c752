@@ -21,6 +21,7 @@ export interface SalesViewPerson {
 
 export interface SalesViewSo {
   so_number: string | null;
+  wms_so_id: string | null;
   customer: string | null;
   sales_name: string | null;
   approved_at: string;
@@ -33,6 +34,7 @@ export interface SalesViewSo {
 
 export interface SalesViewAdjustment {
   so_number: string | null;
+  wms_so_id: string | null;
   customer: string | null;
   sales_name: string | null;
   event_type: 'adjustment' | 'cancel' | 'manual';
