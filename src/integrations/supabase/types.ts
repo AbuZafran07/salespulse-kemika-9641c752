@@ -2825,6 +2825,7 @@ export type Database = {
       incentive_record_so_adjustment: {
         Args: {
           _event_at?: string
+          _new_tax_amount?: number
           _new_total_incl_ppn: number
           _reason?: string
           _so_number: string
@@ -2841,6 +2842,7 @@ export type Database = {
           _reason?: string
           _so_number: string
           _source?: string
+          _tax_amount?: number
           _total_incl_ppn: number
           _wms_so_id?: string
         }
@@ -2914,6 +2916,10 @@ export type Database = {
         Args: { _ppn_rate: number; _total: number }
         Returns: Record<string, unknown>
       }
+      incentive_split_total_actual: {
+        Args: { _ppn_rate: number; _tax_amount: number; _total: number }
+        Returns: Record<string, unknown>
+      }
       incentive_submit_period: {
         Args: { _period: string; _scheme_id: string }
         Returns: {
@@ -2945,6 +2951,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      incentive_tax_from_payload: { Args: { _p: Json }; Returns: number }
       incentive_total_from_payload: { Args: { _p: Json }; Returns: number }
       incentive_uuid_or_null: { Args: { _v: string }; Returns: string }
       incentive_verify_period: {
