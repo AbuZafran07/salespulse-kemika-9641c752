@@ -10,6 +10,8 @@ export const INCENTIVE_MIGRATIONS = [
   'drizzle/migrations/0006_incentive_export.sql',
   'drizzle/migrations/0007_run_pending_0006_marker.sql',
   'drizzle/migrations/0008_incentive_total_based_rules.sql',
+  'drizzle/migrations/0009_run_pending_0008_marker.sql',
+  'drizzle/migrations/0010_incentive_actual_ppn.sql',
 ].map((p) => readFileSync(p, 'utf8'));
 
 const functionSql = (source: string, name: string) => {

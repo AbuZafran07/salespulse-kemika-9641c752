@@ -105,7 +105,7 @@ describe('incentive ledger, RLS and seed', () => {
     expect(noAt[0]?.r).toMatchObject({ status: 'inserted', scheme_code: 'B2B-NOW' });
     const { rows: ev } = await db.query<{ reason: string; source: string; has_customer_po: boolean }>(`
       SELECT reason, source, has_customer_po FROM public.incentive_so_events WHERE so_number = 'SO-NOW'`);
-    expect(ev[0]).toEqual({ reason: 'approved_at tidak dikirim', source: 'webhook', has_customer_po: false });
+    expect(ev[0]).toEqual({ reason: 'approved_at tidak dikirim; PPN aktual tidak dikirim, memakai ÷1,11', source: 'webhook', has_customer_po: false });
   });
 
   it('records adjustments as deltas in the current month and cancels the net value', async () => {
@@ -153,7 +153,7 @@ describe('incentive ledger, RLS and seed', () => {
       SELECT period, original_period, to_char(event_at AT TIME ZONE 'UTC','YYYY-MM-DD') event_at, reason
         FROM public.incentive_so_events WHERE so_number = 'SO-LOCK'`);
     expect(rows[0]).toEqual({ period: '2027-06', original_period: '2027-05', event_at: '2027-05-15',
-      reason: 'dipindah dari periode 2027-05 (status locked) ke 2027-06' });
+      reason: 'PPN aktual tidak dikirim, memakai ÷1,11; dipindah dari periode 2027-05 (status locked) ke 2027-06' });
 
     // Jika bulan berjalan juga sudah dikunci, event ditolak.
     await db.exec(`SELECT set_config('incentive.workflow','on',false);
@@ -237,9 +237,9 @@ describe('incentive ledger, RLS and seed', () => {
     expect(ev).toEqual([
       { so_number: 'SO-B1', event_type: 'approved', dpp: '2000000.00', ppn: '220000.00', source: 'backfill', wms_so_id: B1 },
       { so_number: 'SO-B1', event_type: 'adjustment', dpp: '500000.00', ppn: '55000.00', source: 'backfill', wms_so_id: B1 },
-      // grand_total 1.160.000 sudah termasuk ongkir 50.000 → ongkir tidak dikurangi; dpp = floor(1.160.000 ÷ 1,11).
-      { so_number: 'SO-B2', event_type: 'approved', dpp: '1045045.00', ppn: '114955.00', source: 'backfill', wms_so_id: null },
-      { so_number: 'SO-B2', event_type: 'cancel', dpp: '-1045045.00', ppn: '-114955.00', source: 'backfill', wms_so_id: null },
+      // grand_total 1.160.000 termasuk ongkir 50.000 dan PPN aktual 110.000 → dpp = 1.160.000 − 110.000 (ongkir tidak dikurangi).
+      { so_number: 'SO-B2', event_type: 'approved', dpp: '1050000.00', ppn: '110000.00', source: 'backfill', wms_so_id: null },
+      { so_number: 'SO-B2', event_type: 'cancel', dpp: '-1050000.00', ppn: '-110000.00', source: 'backfill', wms_so_id: null },
     ]);
   });
 
@@ -247,5 +247,29 @@ describe('incentive ledger, RLS and seed', () => {
     const { rows } = await db.query<{ n: number }>(`
       SELECT count(*)::int n FROM public.audit_logs WHERE table_name = 'incentive_so_events' AND action = 'INSERT'`);
     expect(rows[0]?.n).toBeGreaterThan(0);
+  });
+
+  it('uses the actual PPN from WMS (Prompt H2) for approvals and corrections', async () => {
+    const call = (sql: string) => asService<{ r: Record<string, unknown> }>(sql);
+    // SO tanpa PPN: total 850.000, tax_amount 0 → dpp 850.000 (bukan 765.765).
+    await call(`SELECT public.incentive_record_so_approved('SO-H0','${GOV_DEAL}',850000,true,'2027-07-01T03:00:00Z',_tax_amount=>0) r`);
+    // SO dengan ongkir: total 44.118.282, tax_amount 3.771.482 → dpp 40.346.800.
+    await call(`SELECT public.incentive_record_so_approved('SO-H1','${GOV_DEAL}',44118282,true,'2027-07-02T03:00:00Z',_tax_amount=>3771482) r`);
+    // Tanpa tax_amount: aturan lama + catatan.
+    await call(`SELECT public.incentive_record_so_approved('SO-H2','${GOV_DEAL}',2850000000,true,'2027-07-03T03:00:00Z') r`);
+    // Koreksi SO-H1 dengan PPN aktual baru: total 44.118.282 → 55.500.000, PPN 5.500.000 → dpp 50.000.000.
+    const { rows: adj } = await call(`SELECT public.incentive_record_so_adjustment('SO-H1',55500000,'2027-07-10T03:00:00Z',
+      _new_tax_amount=>5500000) r`);
+    expect(adj[0]?.r).toMatchObject({ status: 'inserted', delta_dpp: 9653200, delta_ppn: 1728518 });
+
+    const { rows } = await db.query<{ so_number: string; event_type: string; dpp: string; ppn: string; real: string; reason: string | null }>(`
+      SELECT so_number, event_type, dpp::text, ppn::text, realisasi_incl_ppn::text real, reason FROM public.incentive_so_events
+       WHERE so_number LIKE 'SO-H%' ORDER BY so_number, event_at`);
+    expect(rows).toEqual([
+      { so_number: 'SO-H0', event_type: 'approved', dpp: '850000.00', ppn: '0.00', real: '850000.00', reason: null },
+      { so_number: 'SO-H1', event_type: 'approved', dpp: '40346800.00', ppn: '3771482.00', real: '44118282.00', reason: null },
+      { so_number: 'SO-H1', event_type: 'adjustment', dpp: '9653200.00', ppn: '1728518.00', real: '11381718.00', reason: null },
+      { so_number: 'SO-H2', event_type: 'approved', dpp: '2567567567.00', ppn: '282432433.00', real: '2850000000.00', reason: 'PPN aktual tidak dikirim, memakai ÷1,11' },
+    ]);
   });
 });
