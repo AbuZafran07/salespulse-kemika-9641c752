@@ -13,14 +13,15 @@
 //   "grand_total": 277389,                    // total akhir termasuk PPN & shipping (disimpan sebagai info)
 //   "total_value": 249900,                    // legacy alias untuk subtotal_gross
 //   "total_amount": 249900,                   // legacy alias untuk subtotal_gross
-//   "tax_amount": 27489,                      // opsional — nominal PPN
+//   "tax_amount": 27489,                      // opsional — PPN aktual (0 jika SO tanpa PPN); dasar DPP ledger insentif
 //   "shipping_cost": 0,                       // opsional — biaya pengantaran
 //   "customer_po": "SPK/123/2026",            // opsional, No. PO dari customer
 //   "approved_at": "2027-02-01T09:15:00+07:00", // opsional — waktu SO pertama kali approved (ledger insentif)
 //   "wms_so_id": "uuid",                      // opsional — id sales_order_headers di WMS (link dari Sales Pulse)
 //
-// Ledger insentif memakai total SO (total_value = grand total termasuk PPN & ongkir; fallback grand_total):
-// realisasi = total, dpp = floor(total ÷ 1,11), ppn = total − dpp. Ongkir tidak dikurangi.
+// Ledger insentif memakai total SO (total_value = grand total termasuk PPN & ongkir; fallback grand_total).
+// PPN = tax_amount aktual dari WMS (grand_total − total_amount − shipping_cost; 0 untuk SO tanpa PPN),
+// dpp = total − PPN. Tanpa tax_amount: dpp = floor(total ÷ 1,11) dan ledger diberi catatan. Ongkir tidak dikurangi.
 //   "customer_name": "PT ABCD EFGH",          // opsional — tidak dipakai untuk overwrite nama akun
 //   "items": [
 //     {
@@ -452,6 +453,7 @@ Deno.serve(async (req) => {
         _source: "webhook",
         _reason: null,
         _wms_so_id: uuidOrNull(body.wms_so_id),
+        _tax_amount: typeof body.tax_amount === "number" && Number.isFinite(body.tax_amount) ? body.tax_amount : null,
       });
       incentive = ledgerRes;
       if (ledgerErr) incentiveErr = `incentive ledger: ${ledgerErr.message}`;

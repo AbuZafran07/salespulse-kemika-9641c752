@@ -94,6 +94,19 @@ export function splitTotal(totalInclPpn: number, ppnRate: number) {
   return { realisasiInclPpn: totalInclPpn, dpp, ppn: totalInclPpn - dpp };
 }
 
+/**
+ * Dasar nilai dengan PPN aktual (Prompt H2): bila taxAmount valid (0 ≤ PPN ≤ total, dibulatkan ke rupiah)
+ * ppn = taxAmount dan dpp = total − ppn; jika tidak, kembali ke splitTotal (÷ 1,11).
+ * Identik dengan SQL incentive_split_total_actual.
+ */
+export function splitTotalActual(totalInclPpn: number, taxAmount: number | null | undefined, ppnRate: number) {
+  const tax = taxAmount == null || !Number.isFinite(taxAmount) ? null : Math.round(taxAmount);
+  if (tax !== null && tax >= 0 && tax <= totalInclPpn) {
+    return { realisasiInclPpn: totalInclPpn, dpp: totalInclPpn - tax, ppn: tax, usedActual: true };
+  }
+  return { ...splitTotal(totalInclPpn, ppnRate), usedActual: false };
+}
+
 // ───────────── per bulan ─────────────
 
 export function pickTier(tiers: RateTier[], realisasi: number, target: number): RateTier | null {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   annualKpiFund, annualKpiPayout, calcMonth, calcYear, capMonthly, capTotal, incidentScore,
-  netSalesRate, personAmount, splitTotal, warehouseKpiScore, warehouseRelease, type RateTier, type SchemeParams,
+  netSalesRate, personAmount, splitTotal, splitTotalActual, warehouseKpiScore, warehouseRelease, type RateTier, type SchemeParams,
 } from './calc';
 
 const TIERS: RateTier[] = [
@@ -87,6 +87,19 @@ describe('incentive calc — aturan lain', () => {
     // Pasal 8 dari total: hasil sama persis dengan test case lama.
     const { dpp } = splitTotal(2_850_000_000, 0.11);
     expect(calcMonth(B2G, TIERS, { targetInclPpn: 3_000_000_000, realisasiInclPpn: 2_850_000_000, dpp }).monthlyPart).toBe(14_378_377);
+  });
+
+  it('PPN aktual dari WMS: dpp = total − tax_amount; tanpa tax_amount kembali ke ÷ 1,11', () => {
+    // SO tanpa PPN: bukan 765.765.
+    expect(splitTotalActual(850_000, 0, 0.11)).toEqual({ realisasiInclPpn: 850_000, dpp: 850_000, ppn: 0, usedActual: true });
+    // SO dengan ongkir (SO/20261201.02): ongkir tetap di dalam dpp.
+    expect(splitTotalActual(44_118_282, 3_771_482, 0.11)).toEqual({ realisasiInclPpn: 44_118_282, dpp: 40_346_800, ppn: 3_771_482, usedActual: true });
+    // Tanpa tax_amount: aturan lama, contoh Pasal 8 tetap.
+    expect(splitTotalActual(2_850_000_000, null, 0.11)).toEqual({ realisasiInclPpn: 2_850_000_000, dpp: 2_567_567_567, ppn: 282_432_433, usedActual: false });
+    // PPN pecahan dibulatkan ke rupiah; nilai tidak masuk akal kembali ke ÷ 1,11.
+    expect(splitTotalActual(75_482_720, 7_356_519.4, 0.11)).toMatchObject({ dpp: 68_126_201, ppn: 7_356_519, usedActual: true });
+    expect(splitTotalActual(1_000, 2_000, 0.11).usedActual).toBe(false);
+    expect(splitTotalActual(1_000, -1, 0.11).usedActual).toBe(false);
   });
 
   it('di bawah 50% tidak dapat insentif; 50% – < 70% = 0,2%; sisa menuju 50%', () => {

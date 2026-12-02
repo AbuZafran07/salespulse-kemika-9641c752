@@ -15,7 +15,8 @@
 //   "grand_total": 77700000,                  // opsional, fallback total SO untuk ledger insentif
 //   "wms_so_id": "uuid",                      // opsional — id sales_order_headers di WMS
 //
-// Ledger insentif memakai total SO (total_value = grand total incl PPN & ongkir; fallback grand_total).
+// Ledger insentif memakai total SO (total_value = grand total incl PPN & ongkir; fallback grand_total)
+// dan PPN aktual (tax_amount); tanpa tax_amount dpp = floor(total ÷ 1,11).
 // Selisih dicatat di bulan berjalan; perubahan so_date tidak memindahkan SO ke bulan lain.
 //   "customer_po": "SPK/124/2026",            // opsional, No. PO/SP/SPK customer
 //   "customer_name": "PT ABCD EFGH",          // opsional, untuk koreksi nama
@@ -287,6 +288,7 @@ Deno.serve(async (req) => {
         _source: "webhook",
         _reason: `wms-so-updated log ${logId ?? "-"}`,
         _wms_so_id: uuidOrNull(body.wms_so_id),
+        _new_tax_amount: typeof body.tax_amount === "number" && Number.isFinite(body.tax_amount) ? body.tax_amount : null,
       });
       incentive = ledgerRes;
       if (ledgerErr) incentiveErr = `incentive ledger: ${ledgerErr.message}`;
